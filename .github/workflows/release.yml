@@ -57,13 +57,19 @@ jobs:
           cargo test --workspace --locked
           cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Frontend typecheck, unit tests, build, and Chrome CDP checks
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: bun install --frozen-lockfile
+
+      - name: Frontend typecheck, unit tests, and build
+        working-directory: apps/desktop
         run: |
-          bun --cwd apps/desktop install --frozen-lockfile
-          bun --cwd apps/desktop run typecheck
-          bun --cwd apps/desktop run test
-          bun --cwd apps/desktop run build
-          node scripts/verify-ui.mjs
+          bun run typecheck
+          bun run test
+          bun run build
+
+      - name: Chrome CDP checks
+        run: node scripts/verify-ui.mjs
 
       - name: Humanizer docs check
         run: node scripts/update-readme.mjs --check
