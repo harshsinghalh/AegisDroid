@@ -1,0 +1,13 @@
+{"caseId":"touch_down_center_1080p","fn":"touch_synthesize","args":{"display":{"width":1920,"height":1080},"event":{"slot":0,"trackingId":1,"xNorm":0.5,"yNorm":0.5,"pressure":1.0,"phase":"Down"}}}
+{"caseId":"touch_move_clamped_720p","fn":"touch_synthesize","args":{"display":{"width":1280,"height":720},"event":{"slot":1,"trackingId":2,"xNorm":1.4,"yNorm":-0.25,"pressure":0.5,"phase":"Move"}}}
+{"caseId":"touch_up_slot_0","fn":"touch_synthesize","args":{"display":{"width":1920,"height":1080},"event":{"slot":0,"trackingId":1,"xNorm":0.5,"yNorm":0.5,"pressure":0.0,"phase":"Up"}}}
+{"caseId":"skillshot_clamped_east","fn":"skillshot_aim","args":{"anchorX":0.74,"anchorY":0.76,"maxRadiusNorm":0.14,"cancelRadiusNorm":0.025,"vectors":[[0.30,0.0]]}}
+{"caseId":"skillshot_cancel_pullback","fn":"skillshot_aim","args":{"anchorX":0.74,"anchorY":0.76,"maxRadiusNorm":0.14,"cancelRadiusNorm":0.025,"vectors":[[0.10,0.0],[0.01,0.0]]}}
+{"caseId":"fps_aim_pitch_clamp","fn":"fps_aim_pan","args":{"anchorX":0.5,"anchorY":0.5,"halfSpanX":0.25,"halfSpanY":0.25,"sensitivityX":0.001,"sensitivityY":0.001,"curveExponent":1.0,"minPitchDeg":-80.0,"maxPitchDeg":80.0,"degPerNorm":180.0,"deltas":[[100.0,600.0]]}}
+{"caseId":"fps_aim_recenter","fn":"fps_aim_pan","args":{"anchorX":0.5,"anchorY":0.5,"halfSpanX":0.2,"halfSpanY":0.2,"sensitivityX":0.001,"sensitivityY":0.001,"curveExponent":1.0,"minPitchDeg":-80.0,"maxPitchDeg":80.0,"degPerNorm":180.0,"deltas":[[190.0,0.0]]}}
+{"caseId":"keymap_fit_16_9_to_20_9","fn":"keymap_aspect_remap","args":{"from":"16:9","to":"20:9","mode":"Fit","xNorm":0.0,"yNorm":0.5}}
+{"caseId":"keymap_fit_16_9_to_4_3","fn":"keymap_aspect_remap","args":{"from":"16:9","to":"4:3","mode":"Fit","xNorm":0.5,"yNorm":0.0}}
+{"caseId":"keymap_anchor_edges_16_9_to_20_9","fn":"keymap_aspect_remap","args":{"from":"16:9","to":"20:9","mode":"AnchorEdges","xNorm":0.9,"yNorm":0.75}}
+{"caseId":"stick_inside_deadzone","fn":"stick_deadzone","args":{"rawX":4000,"rawY":3000,"deadzone":0.25}}
+{"caseId":"stick_full_positive_x","fn":"stick_deadzone","args":{"rawX":32767,"rawY":0,"deadzone":0.25}}
+{"caseId":"stick_mid_scaled_y","fn":"stick_deadzone","args":{"rawX":0,"rawY":-20480,"deadzone":0.25}}

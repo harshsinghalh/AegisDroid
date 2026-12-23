@@ -1,0 +1,227 @@
+name: Release Windows Pre-Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0-alpha.1)"
+        required: false
+        default: "v0.1.0-alpha.1"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+
+jobs:
+  verify-gate:
+    name: Verify Gate (Rust, UI, Docs, Version Parity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: "1.100.0"
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.14"
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Verify version parity across manifests
+        run: |
+          python3 -c '
+          import json, re, pathlib
+          root_cargo = re.search(r"version\s*=\s*\"([^\"]+)\"", pathlib.Path("Cargo.toml").read_text()).group(1)
+          tauri_cargo = re.search(r"version\s*=\s*\"([^\"]+)\"", pathlib.Path("apps/desktop/src-tauri/Cargo.toml").read_text()).group(1)
+          tauri_conf = json.loads(pathlib.Path("apps/desktop/src-tauri/tauri.conf.json").read_text())["version"]
+          pkg_json = json.loads(pathlib.Path("apps/desktop/package.json").read_text())["version"]
+          print(f"Versions: root={root_cargo} tauri_cargo={tauri_cargo} tauri_conf={tauri_conf} pkg={pkg_json}")
+          assert len({root_cargo, tauri_cargo, tauri_conf, pkg_json}) == 1, "Version mismatch!"
+          '
+
+      - name: Rust format, tests, and clippy
+        run: |
+          cargo fmt --all -- --check
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Frontend typecheck, unit tests, build, and Chrome CDP checks
+        run: |
+          bun --cwd apps/desktop install --frozen-lockfile
+          bun --cwd apps/desktop run typecheck
+          bun --cwd apps/desktop run test
+          bun --cwd apps/desktop run build
+          node scripts/verify-ui.mjs
+
+      - name: Humanizer docs check
+        run: node scripts/update-readme.mjs --check
+
+  build-crosvm-windows:
+    name: Build Pinned crosvm.exe (Windows MSVC, Cached)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Restore cached staged crosvm
+        id: cache-crosvm
+        uses: actions/cache@v6.1.0
+        with:
+          path: staged-crosvm
+          key: crosvm-win-80376d9-${{ hashFiles('tools/crosvm/*.patch', 'tools/crosvm/build-crosvm-windows.ps1') }}
+
+      - uses: dtolnay/rust-toolchain@v1
+        if: steps.cache-crosvm.outputs.cache-hit != 'true'
+        with:
+          toolchain: "1.88.0"
+
+      - name: Install build dependencies (protoc, ninja)
+        if: steps.cache-crosvm.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          choco install -y protoc ninja --no-progress
+          echo "$env:ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build and stage crosvm.exe
+        if: steps.cache-crosvm.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./tools/crosvm/build-crosvm-windows.ps1 -OutDir staged-crosvm
+
+      - name: Upload staged crosvm artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: staged-crosvm
+          path: staged-crosvm/
+          if-no-files-found: error
+
+  build-windows-release:
+    name: Build Windows NSIS & Portable .exe
+    needs: [verify-gate, build-crosvm-windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Download staged crosvm artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: staged-crosvm
+          path: staged-crosvm
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: "1.100.0"
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.14"
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: bun install --frozen-lockfile
+
+      - name: Check core Windows compilation on MSVC
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Build Tauri Windows NSIS installer and standalone executable
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          bunx tauri build --ci --config ../../ci/release/tauri.release.conf.json
+
+      - name: Stage release artifacts and generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $Ver = (Get-Content apps/desktop/package.json | ConvertFrom-Json).version
+          $Dist = "release-artifacts"
+          New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+
+          $Nsis = Get-ChildItem "apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $Nsis) { throw "NSIS setup installer not found" }
+          Copy-Item -Force $Nsis.FullName "$Dist/AegisDroid-$Ver-x64-setup.exe"
+
+          $Bin = "apps/desktop/src-tauri/target/release/aegisdroid-desktop.exe"
+          if (-not (Test-Path $Bin)) { throw "Standalone executable not found at $Bin" }
+          Copy-Item -Force $Bin "$Dist/AegisDroid-$Ver-x64-portable.exe"
+
+          $PortableDir = "portable-stage"
+          New-Item -ItemType Directory -Force -Path "$PortableDir/crosvm" | Out-Null
+          Copy-Item -Force $Bin "$PortableDir/AegisDroid.exe"
+          Copy-Item -Force "staged-crosvm/*" "$PortableDir/crosvm/"
+          Copy-Item -Force "README.md" "$PortableDir/README.md"
+          Copy-Item -Force "LICENSE" "$PortableDir/LICENSE"
+          Compress-Archive -Path "$PortableDir/*" -DestinationPath "$Dist/AegisDroid-$Ver-x64-portable.zip" -Force
+
+          $SumLines = Get-ChildItem $Dist -File | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          $SumLines | Set-Content -Path "$Dist/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$Dist/SHA256SUMS.txt"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: |
+            release-artifacts/AegisDroid-*-x64-setup.exe
+            release-artifacts/AegisDroid-*-x64-portable.exe
+            release-artifacts/AegisDroid-*-x64-portable.zip
+            release-artifacts/SHA256SUMS.txt
+
+      - name: Write release notes
+        shell: pwsh
+        run: |
+          $Ver = (Get-Content apps/desktop/package.json | ConvertFrom-Json).version
+          $Template = @'
+          # AegisDroid v__VER__ (Pre-Release)
+
+          First public Windows x64 pre-release containing the Rust core crates, Tauri v2 desktop shell, Liquid Glass UI, Kites Motion draggable sidebar, Metallic Liquid-Glass Send Button, Living Glow AI voice bar, and pinned `crosvm.exe` build.
+
+          ## Artifacts
+
+          - `AegisDroid-__VER__-x64-setup.exe`: per-user NSIS Windows installer (no admin prompt, no adware, no preloaded LLM or ARM blobs).
+          - `AegisDroid-__VER__-x64-portable.exe`: standalone desktop binary.
+          - `AegisDroid-__VER__-x64-portable.zip`: portable bundle with `crosvm.exe` and staged runtime DLLs.
+          - `SHA256SUMS.txt`: SHA-256 digests for every artifact above.
+
+          ## Known limitations
+
+          - **Unsigned binaries (SmartScreen):** No paid EV code-signing certificate is attached yet. Windows SmartScreen may warn on first launch. Verify `SHA256SUMS.txt` and the GitHub build provenance attestation before running.
+          - **Pending Windows WHPX hardware verification:** Automated checks ran on Linux CI and Windows MSVC compilation runners without nested WHPX. Cold boot, warm resume, balloon reclaim, soak memory slope, and BlueStacks comparisons stay marked pending until users run `scripts/run-stress-suite.ps1` on physical Windows 10 22H2+ / 11 x64 WHPX hardware.
+          - **External downloads on first run:** Android guest images (AOSP API 36 or Bliss OS 16.9.7), `llama-server` (`b13642`), and `whisper.cpp` (`b4938`) are downloaded on demand with checksum verification.
+          - **ARM bridge:** Empty opt-in slot only. No proprietary translation binaries are included or mirrored.
+          '@
+          $Template.Replace('__VER__', $Ver) | Set-Content -Path "RELEASE_NOTES.md" -Encoding utf8
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-release-artifacts
+          path: release-artifacts/
+
+      - name: Publish GitHub Pre-Release
+        uses: softprops/action-gh-release@v3.1.0
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: AegisDroid ${{ inputs.tag || github.ref_name }}
+          prerelease: true
+          body_path: RELEASE_NOTES.md
+          files: |
+            release-artifacts/AegisDroid-*-x64-setup.exe
+            release-artifacts/AegisDroid-*-x64-portable.exe
+            release-artifacts/AegisDroid-*-x64-portable.zip
+            release-artifacts/SHA256SUMS.txt

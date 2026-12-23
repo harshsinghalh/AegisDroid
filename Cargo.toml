@@ -1,0 +1,112 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/vmm-core",
+  "crates/display-bridge",
+  "crates/audio-bridge",
+  "crates/input-engine",
+  "crates/adb-fast",
+  "crates/arm-bridge-contract",
+  "crates/ai-runtime",
+  "crates/stress-bench",
+]
+# apps/desktop/src-tauri is intentionally excluded from default-members until M5
+# wires it and CI installs WebKit2GTK dev headers on Ubuntu / builds on Windows.
+default-members = [
+  "crates/vmm-core",
+  "crates/display-bridge",
+  "crates/audio-bridge",
+  "crates/input-engine",
+  "crates/adb-fast",
+  "crates/arm-bridge-contract",
+  "crates/ai-runtime",
+  "crates/stress-bench",
+]
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/harshsinghalh/AegisDroid"
+authors = ["Harsh <126222518+harshsinghalh@users.noreply.github.com>"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace.dependencies]
+# Internal workspace crates
+vmm-core = { path = "crates/vmm-core" }
+display-bridge = { path = "crates/display-bridge" }
+audio-bridge = { path = "crates/audio-bridge" }
+input-engine = { path = "crates/input-engine" }
+adb-fast = { path = "crates/adb-fast" }
+arm-bridge-contract = { path = "crates/arm-bridge-contract" }
+ai-runtime = { path = "crates/ai-runtime" }
+
+# Async & concurrency
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util", "fs", "process", "signal"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+futures = "0.3.34"
+async-trait = "0.1.92"
+
+# Serialization & errors
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+anyhow = "1.0.105"
+thiserror = "2.0.22"
+
+# Logging & identifiers
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+uuid = { version = "1.30.0", features = ["v4", "serde"] }
+chrono = { version = "0.4.46", features = ["serde"] }
+
+# Hashing, encoding & archives
+sha2 = "0.10.9"
+sha1 = "0.10.6"
+hex = "0.4.3"
+base64 = "0.22.1"
+crc32fast = "1.5.6"
+bytes = "1.12.2"
+quick-xml = "0.37.5"
+zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
+
+# Networking & CLI
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "stream", "rustls-tls"] }
+clap = { version = "4.6.10", features = ["derive"] }
+
+# Testing & filesystem helpers
+tempfile = "3.27.0"
+
+# Windows APIs (only linked on Windows targets)
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Hypervisor",
+  "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Input",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Input_XboxController",
+] }
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_System_Com",
+] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

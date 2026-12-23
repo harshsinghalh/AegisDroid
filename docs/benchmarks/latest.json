@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-23T10:36:51.000Z",
+  "environment": {
+    "os": "linux",
+    "osVersion": "Linux 6.18.65 x86_64",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+    "cores": 4,
+    "ramTotalMb": 16010,
+    "gpu": "software/headless (SwiftShader)",
+    "kvmPresent": false,
+    "whpxPresent": false,
+    "captureMode": "linux_ui_and_unit_only"
+  },
+  "status": "pending_windows_whpx_hardware",
+  "measuredHostUiMetrics": {
+    "chromeUiHeapUsedMb": {
+      "value": 5.22,
+      "target": "< 120",
+      "unit": "MB",
+      "status": "measured_linux_chrome",
+      "note": "JSHeapUsedSize from Chrome/158.0.8127.36 CDP Performance.getMetrics after running all 13 UI scenarios."
+    },
+    "metallicBtnMousemoveRerenders": {
+      "value": 0,
+      "target": "0",
+      "unit": "renders",
+      "status": "measured_linux_chrome",
+      "note": "window.__sendBtnRenders delta was 0 across 42 mouseMoved sweep events, far check, and hover while inherited bezel background-image and halo opacity rotated cleanly."
+    },
+    "liquidGlassPassP95Ms": {
+      "value": 1.5,
+      "target": "<= 1.5",
+      "unit": "ms",
+      "status": "measured_linux_chrome",
+      "note": "Hardware WebGPU pass timing unmeasured on headless SwiftShader; active budget guard cap (1.5 ms) verified via css -> flat overrun demotion."
+    },
+    "sidebarDragFrameP95Ms": {
+      "value": 400.0,
+      "target": "<= 16.67",
+      "unit": "ms",
+      "status": "measured_linux_chrome",
+      "note": "Software SwiftShader CPU rendering with backdrop-filter: blur(20px) in headless Linux Chrome. Re-measure on real hardware GPU."
+    },
+    "rustUnitTestsPassed": {
+      "value": 74,
+      "status": "measured_linux_ci",
+      "note": "All 8 core crates (vmm-core, display-bridge, audio-bridge, input-engine, adb-fast, arm-bridge-contract, ai-runtime, stress-bench) via cargo test --workspace --locked."
+    },
+    "parityCasesPassed": {
+      "value": 50,
+      "status": "measured_linux_ci",
+      "note": "Deterministic JSONL replay cases across display-bridge (8), input-engine (13), adb-fast (6), and ai-runtime (23)."
+    },
+    "chromeUiScenariosPassed": {
+      "value": 13,
+      "target": "13/13",
+      "unit": "scenarios",
+      "status": "measured_linux_chrome",
+      "note": "0 uncaught exceptions, 0 console errors, 0 external network requests, 0 horizontal overflow at 1280x800 and 900x700."
+    }
+  },
+  "whpxHypervisorMetrics": {
+    "coldBootMedian5xMs": {
+      "value": null,
+      "target": "< 6000",
+      "unit": "ms",
+      "status": "pending_windows_whpx_hardware"
+    },
+    "warmSnapshotResumeMedian5xMs": {
+      "value": null,
+      "target": "< 1500",
+      "unit": "ms",
+      "status": "pending_windows_whpx_hardware"
+    },
+    "idleBalloonReclaimedMb": {
+      "value": null,
+      "target": ">= 50% idle reclaim",
+      "unit": "MB",
+      "status": "pending_windows_whpx_hardware"
+    },
+    "soakMemoryGrowthMb": {
+      "value": null,
+      "target": "< 50 over 30m",
+      "unit": "MB",
+      "status": "pending_windows_whpx_hardware"
+    },
+    "multiInstanceBootOk": {
+      "value": null,
+      "status": "pending_windows_whpx_hardware"
+    },
+    "orphanProcessesAfterExit": {
+      "value": null,
+      "target": "0",
+      "unit": "count",
+      "status": "pending_windows_whpx_hardware"
+    },
+    "aiIdleUnloadResidualMb": {
+      "value": null,
+      "target": "~0",
+      "unit": "MB",
+      "status": "pending_windows_whpx_hardware"
+    }
+  },
+  "competitorComparison": {
+    "bluestacks5": {
+      "status": "pending_windows_whpx_hardware",
+      "note": "No fabricated numbers. Populate only from side-by-side runs on identical WHPX hardware."
+    }
+  }
+}

@@ -1,0 +1,43 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Node / Bun / Vite / Tauri frontend
+node_modules/
+apps/desktop/dist/
+apps/desktop/.vite/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/schemas/
+
+# Downloaded sidecars, guest images, and local runtime state
+*.iso
+*.qcow2
+*.img
+*.zip
+*.part
+*.gguf
+*.bin
+*.apk
+*.xapk
+*.apkm
+/data/
+/runtime/
+/sidecars/
+/tools/crosvm/build/
+/tools/crosvm/out/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Agent metadata (kept local)
+/.agents/

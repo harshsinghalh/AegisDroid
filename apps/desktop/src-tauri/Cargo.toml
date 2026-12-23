@@ -1,0 +1,39 @@
+[workspace]
+
+[package]
+name = "aegisdroid-desktop"
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/harshsinghalh/AegisDroid"
+description = "AegisDroid Windows x64 Android emulator desktop host"
+
+[lib]
+name = "aegisdroid_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util", "fs", "process"] }
+chrono = { version = "0.4.46", features = ["serde"] }
+uuid = { version = "1.30.0", features = ["v4", "serde"] }
+sha2 = "0.10.9"
+hex = "0.4.3"
+
+vmm-core = { path = "../../../crates/vmm-core" }
+display-bridge = { path = "../../../crates/display-bridge" }
+audio-bridge = { path = "../../../crates/audio-bridge" }
+input-engine = { path = "../../../crates/input-engine" }
+adb-fast = { path = "../../../crates/adb-fast" }
+arm-bridge-contract = { path = "../../../crates/arm-bridge-contract" }
+ai-runtime = { path = "../../../crates/ai-runtime" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

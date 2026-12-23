@@ -1,0 +1,23 @@
+{"caseId":"sse_chunked_1xx_split_utf8","fn":"http_sse_parse","args":[{"raw":"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n37\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi 🚀\"}}]}\r\n\r\n\r\n50\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"日本語\"},\"finish_reason\":\"stop\"}]}\r\n\r\n\r\n10\r\ndata: [DONE]\r\n\r\n\r\n0\r\n\r\n","chunkSize":1}]}
+{"caseId":"sse_content_length_emoji","fn":"http_sse_parse","args":[{"raw":"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 62\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n","chunkSize":3}]}
+{"caseId":"budget_4gb_host","fn":"llama_budget_plan","args":[{"hostRamGb":4,"modelBytes":1073741824,"lightModeOverride":null}]}
+{"caseId":"budget_8gb_compact_model","fn":"llama_budget_plan","args":[{"hostRamGb":8,"modelBytes":1572864000,"lightModeOverride":null}]}
+{"caseId":"budget_8gb_large_model","fn":"llama_budget_plan","args":[{"hostRamGb":8,"modelBytes":3221225472,"lightModeOverride":null}]}
+{"caseId":"budget_16gb_host","fn":"llama_budget_plan","args":[{"hostRamGb":16,"modelBytes":4294967296,"lightModeOverride":null}]}
+{"caseId":"gpu_discrete_fit_all","fn":"llama_gpu_plan","args":[{"gpu":{"deviceName":"RTX 3050","isIntegrated":false,"isSoftwareRasterizer":false,"vramTotalBytes":4294967296,"vramFreeBytes":3670016000,"systemRamBytes":17179869184},"modelBytes":2147483648,"modelLayerCount":32,"priorGpuFailure":false,"overrideMode":"auto"}]}
+{"caseId":"gpu_prior_failure_safe_mode","fn":"llama_gpu_plan","args":[{"gpu":{"deviceName":"RTX 3050","isIntegrated":false,"isSoftwareRasterizer":false,"vramTotalBytes":4294967296,"vramFreeBytes":3670016000,"systemRamBytes":17179869184},"modelBytes":2147483648,"modelLayerCount":32,"priorGpuFailure":true,"overrideMode":"auto"}]}
+{"caseId":"gpu_igpu_headroom_and_host_embd","fn":"llama_gpu_plan","args":[{"gpu":{"deviceName":"Intel Iris Xe","isIntegrated":true,"isSoftwareRasterizer":false,"vramTotalBytes":4294967296,"vramFreeBytes":3221225472,"systemRamBytes":17179869184},"modelBytes":1073741824,"modelLayerCount":28,"priorGpuFailure":false,"overrideMode":"auto"}]}
+{"caseId":"idle_preset_5","fn":"sanitize_idle_unload_minutes","args":[5]}
+{"caseId":"idle_preset_15","fn":"sanitize_idle_unload_minutes","args":[15]}
+{"caseId":"idle_preset_240","fn":"sanitize_idle_unload_minutes","args":[240]}
+{"caseId":"idle_invalid_negative","fn":"sanitize_idle_unload_minutes","args":[-15]}
+{"caseId":"idle_invalid_zero","fn":"sanitize_idle_unload_minutes","args":[0]}
+{"caseId":"idle_invalid_non_preset","fn":"sanitize_idle_unload_minutes","args":[45]}
+{"caseId":"diff_replace_preserving_placeholder","fn":"compute_word_diff","args":["don't press {{btn}} now","don't tap {{btn}} later"]}
+{"caseId":"diff_identical","fn":"compute_word_diff","args":["keep all text","keep all text"]}
+{"caseId":"voice_sleep_ai","fn":"route_voice_transcript","args":["Sleep AI!"]}
+{"caseId":"voice_translate_lang","fn":"route_voice_transcript","args":["Translate screen to Japanese."]}
+{"caseId":"voice_launch_instance","fn":"route_voice_transcript","args":["Launch AOSP API 36"]}
+{"caseId":"voice_run_macro","fn":"route_voice_transcript","args":["Run macro Daily Quest"]}
+{"caseId":"voice_free_ram","fn":"route_voice_transcript","args":["Free RAM"]}
+{"caseId":"voice_general_prompt","fn":"route_voice_transcript","args":["Check frame pacing"]}

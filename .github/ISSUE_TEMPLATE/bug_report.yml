@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a crash, build issue, rendering glitch, or unexpected behavior in AegisDroid.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Include exact commands, logs, and versions so someone else can reproduce the issue.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - vmm-core / crosvm WHPX
+        - display-bridge / DXGI / Vulkan
+        - audio-bridge / WASAPI
+        - input-engine / keymaps / macros
+        - adb-fast / APK sideloader
+        - arm-bridge-contract
+        - ai-runtime / sidecars
+        - Desktop UI shell (React / Liquid Glass / Sakuga)
+        - Scripts / docs / CI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AegisDroid version or commit SHA
+      placeholder: v0.1.0-alpha.1
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, GPU, RAM, and WHPX state
+      placeholder: Windows 11 24H2, RTX 3050, 16 GB RAM, HypervisorPresent=True
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      render: text

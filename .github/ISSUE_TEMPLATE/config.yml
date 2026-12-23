@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture documentation
+    url: https://github.com/harshsinghalh/AegisDroid/blob/main/docs/architecture.md
+    about: Read crate boundaries, Windows crosvm invariants, and verification tiers before filing an issue.

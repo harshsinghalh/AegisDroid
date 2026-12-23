@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a change to AegisDroid virtualization, input, AI, or desktop shell behavior.
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Describe the gap or friction you hit today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Outline the behavior, crate/UI area affected, and any tradeoffs.
+    validations:
+      required: true
+  - type: dropdown
+    id: license_check
+    attributes:
+      label: Licensing and asset impact
+      options:
+        - Pure Apache-2.0 clean-room code
+        - Needs new third-party dependency (list license in notes)
+        - Touches opt-in download manifest (SHA-256 required)
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes or alternatives considered

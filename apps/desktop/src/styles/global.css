@@ -1,0 +1,270 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@import "./tokens.css";
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: var(--bg-base);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  .font-mono,
+  code,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Liquid Glass tier styles */
+.aegis-glass-panel {
+  position: relative;
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--specular-inset), var(--shadow-panel);
+  background: var(--bg-glass-alpha);
+}
+
+.aegis-glass-panel[data-glass-tier="webgpu"],
+.aegis-glass-panel[data-glass-tier="css"] {
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.aegis-glass-panel[data-glass-tier="flat"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--bg-elevated);
+}
+
+/* Pure CSS @property conic-gradient metallic bezel fallback for MetallicGlassSendButton */
+.aegis-send-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  padding: 2.5px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  outline: none;
+  isolation: isolate;
+}
+
+.aegis-send-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-cyan);
+}
+
+.aegis-send-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.aegis-send-btn-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: -1;
+  opacity: var(--btn-halo-opacity);
+  filter: blur(10px);
+  background: conic-gradient(
+    from var(--btn-angle),
+    rgba(232, 237, 245, 0.9) 0deg,
+    rgba(123, 240, 255, 0.95) 14deg,
+    rgba(196, 155, 255, 0.35) 60deg,
+    rgba(15, 20, 30, 0.1) 120deg,
+    rgba(255, 210, 157, 0.72) 180deg,
+    rgba(123, 240, 255, 0.25) 240deg,
+    rgba(196, 155, 255, 0.95) 346deg,
+    rgba(232, 237, 245, 0.9) 360deg
+  );
+  will-change: opacity, background;
+}
+
+.aegis-send-btn-bezel {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--btn-angle),
+    #f6f8fc 0deg,
+    #7bf0ff 14deg,
+    #525d70 42deg,
+    #1c222d 105deg,
+    #313949 148deg,
+    #ffd29d 180deg,
+    #394253 212deg,
+    #181d27 265deg,
+    #5b6679 318deg,
+    #c49bff 346deg,
+    #f6f8fc 360deg
+  );
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.32);
+  will-change: background;
+}
+
+.aegis-send-btn-core {
+  position: relative;
+  width: 35px;
+  height: 35px;
+  border-radius: 9999px;
+  background: #090a0d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f6f8fc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: 1;
+}
+
+.aegis-send-btn-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(var(--btn-arrow-y, 0px));
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.aegis-send-btn[data-hovered="true"] .aegis-send-btn-arrow {
+  transform: translateY(-1.5px);
+}
+
+.aegis-send-btn[data-launching="true"] .aegis-send-btn-arrow {
+  transform: translateY(-12px);
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 220ms ease;
+}
+
+/* AI Composer Capsule (exact obsidian glass tokens) */
+.aegis-ai-capsule {
+  background: rgba(16, 18, 22, 0.86);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.52);
+}
+
+[data-theme="light"] .aegis-ai-capsule {
+  background: rgba(245, 248, 253, 0.88);
+  border: 1px solid rgba(14, 19, 29, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+
+/* Single fixed top Sakuga VFX overlay canvas */
+canvas.sakuga-fx {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+
+/* Thin hardware-precision scrollbars */
+.aegis-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.aegis-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.aegis-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+.aegis-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* Strict reduced-motion fallback */
+@media (prefers-reduced-motion: reduce) {
+  .aegis-send-btn-arrow {
+    transition: none !important;
+  }
+  .aegis-send-btn[data-hovered="true"] .aegis-send-btn-arrow,
+  .aegis-send-btn[data-launching="true"] .aegis-send-btn-arrow {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* ConfirmDiffModal animation */
+@keyframes aegisModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes aegisModalOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+
+@keyframes aegisFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes aegisFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

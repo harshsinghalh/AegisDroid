@@ -1,0 +1,561 @@
+diff --git a/gpu_display/src/gpu_display_win/mod.rs b/gpu_display/src/gpu_display_win/mod.rs
+index 381a29a..493567d 100644
+--- a/gpu_display/src/gpu_display_win/mod.rs
++++ b/gpu_display/src/gpu_display_win/mod.rs
+@@ -20,6 +20,7 @@ use std::sync::mpsc::channel;
+ use std::sync::Arc;
+ use std::sync::Weak;
+ use std::time::Duration;
++use std::time::Instant;
+ 
+ use anyhow::bail;
+ use anyhow::format_err;
+@@ -36,6 +37,7 @@ use base::EventWaitResult;
+ use base::RawDescriptor;
+ use base::ReadNotifier;
+ use base::SendTube;
++use base::VolatileSlice;
+ use metrics::sys::windows::Metrics;
+ pub use surface::Surface;
+ use sync::Mutex;
+@@ -46,7 +48,6 @@ use window_message_processor::DisplaySendToWndProc;
+ pub use window_procedure_thread::WindowProcedureThread;
+ pub use window_procedure_thread::WindowProcedureThreadBuilder;
+ 
+-#[cfg(feature = "vulkan_display")]
+ use crate::gpu_display_win::window::BasicWindow;
+ #[cfg(feature = "vulkan_display")]
+ use crate::vulkan::HostDisplay;
+@@ -55,6 +56,7 @@ use crate::DisplayT;
+ use crate::EventDevice;
+ use crate::FlipToExtraInfo;
+ use crate::GpuDisplayError;
++use crate::GpuDisplayFramebuffer;
+ use crate::GpuDisplayResult;
+ use crate::GpuDisplaySurface;
+ use crate::MouseMode;
+@@ -62,9 +64,28 @@ use crate::SemaphoreTimepoint;
+ use crate::SurfaceType;
+ use crate::SysDisplayT;
+ use crate::VulkanCreateParams;
++use winapi::shared::minwindef::UINT;
++use winapi::shared::windef::HWND;
++use winapi::um::winuser::PostMessageW;
++use winapi::um::winuser::WM_APP;
+ 
+ pub(crate) type ObjectId = NonZeroU32;
+ 
++/// Posted by `SurfaceWin::flip()` after publishing the newest frame for the WndProc thread.
++pub(crate) const WM_APP_PRESENT: UINT = WM_APP + 1;
++
++/// A CPU frame handed from the GPU worker thread to the WndProc thread for presentation.
++pub(crate) struct Frame {
++    pub width: u32,
++    pub height: u32,
++    pub pixels: Vec<u8>,
++    pub frame_id: u64,
++    pub start: Option<Instant>,
++    pub publish: Instant,
++}
++
++pub(crate) type SharedFrame = Arc<Mutex<Option<Arc<Frame>>>>;
++
+ pub struct VirtualDisplaySpace;
+ pub struct HostWindowSpace;
+ 
+@@ -120,7 +141,7 @@ impl DisplayWin {
+         surface_id: u32,
+         scanout_id: u32,
+         display_params: &DisplayParameters,
+-    ) -> Result<Arc<Mutex<HostDisplayWrapper>>> {
++    ) -> Result<(Arc<Mutex<HostDisplayWrapper>>, SharedFrame, HWND)> {
+         let display_params_clone = display_params.clone();
+         let metrics = self.win_metrics.clone();
+         #[cfg(feature = "vulkan_display")]
+@@ -130,6 +151,9 @@ impl DisplayWin {
+         let (result_sender, result_receiver) = channel();
+         #[allow(unused_variables)]
+         let (host_display_sender, host_display_receiver) = channel();
++        let (hwnd_sender, hwnd_receiver) = channel();
++        let presenter: SharedFrame = Arc::new(Mutex::new(None));
++        let presenter_for_surface = Arc::clone(&presenter);
+ 
+         // Post a message to the WndProc thread to create the surface.
+         self.wndproc_thread
+@@ -182,16 +206,34 @@ impl DisplayWin {
+                     };
+ 
+                     #[cfg(not(feature = "vulkan_display"))]
+-                    let host_display = Arc::new(Mutex::new(HostDisplayWrapper::Uninitialized));
++                    let host_display = {
++                        let host_display = Arc::new(Mutex::new(HostDisplayWrapper::Uninitialized));
++                        host_display_sender
++                            .send(Arc::clone(&host_display))
++                            .map_err(|_| {
++                                format_err!("Failed to send the display state back to caller.")
++                            })?;
++                        host_display
++                    };
+ 
+-                    Surface::new(
++                    let surface = Surface::new(
+                         surface_id,
+                         window,
+                         metrics,
+                         &display_params_clone,
+                         display_event_dispatcher,
+                         host_display,
+-                    )
++                        presenter_for_surface,
++                    )?;
++                    // SAFETY: `window` is alive for the duration of this closure, and the HWND is
++                    // used only while the window lives. The handle is transported as `isize`
++                    // because a raw pointer is not `Send`; it is not dereferenced in Rust, it is
++                    // passed back to Win32 as an opaque window handle.
++                    let hwnd = unsafe { window.handle() } as isize;
++                    hwnd_sender.send(hwnd).map_err(|_| {
++                        format_err!("Failed to send the window handle back to caller.")
++                    })?;
++                    Ok(surface)
+                 }),
+                 callback: Box::new(move |success| {
+                     if let Err(e) = result_sender.send(success) {
+@@ -202,11 +244,19 @@ impl DisplayWin {
+ 
+         // Block until the surface creation finishes and check the result.
+         match result_receiver.recv() {
+-            Ok(true) => host_display_receiver.recv().map_err(|_| {
+-                format_err!(
+-                    "Failed to receive the vulkan display from the surface creation routine."
+-                )
+-            }),
++            Ok(true) => {
++                let host_display = host_display_receiver.recv().map_err(|_| {
++                    format_err!(
++                        "Failed to receive the display state from the surface creation routine."
++                    )
++                })?;
++                let hwnd = hwnd_receiver.recv().map_err(|_| {
++                    format_err!(
++                        "Failed to receive the window handle from the surface creation routine."
++                    )
++                })? as HWND;
++                Ok((host_display, presenter, hwnd))
++            }
+             Ok(false) => bail!("WndProc thread failed to create surface!"),
+             Err(e) => bail!("Failed to receive surface creation result: {}", e),
+         }
+@@ -282,7 +332,7 @@ impl DisplayT for DisplayWin {
+ 
+         // Gfxstream allows for attaching a window only once along the initialization, so we only
+         // create the surface once. See details in b/179319775.
+-        let host_display = match self.create_surface_internal(
++        let (host_display, presenter, hwnd) = match self.create_surface_internal(
+             surface_id,
+             scanout_id.expect("scanout id is required"),
+             display_params,
+@@ -297,6 +347,8 @@ impl DisplayT for DisplayWin {
+         self.host_displays
+             .insert(surface_id, Arc::clone(&host_display));
+ 
++        let (width, height) = display_params.get_virtual_display_size();
++
+         // Now that the window is ready, we can start listening for inbound (guest -> host) events
+         // on our event devices.
+         for req in self.event_device_wait_descriptor_requests.drain(..) {
+@@ -317,6 +369,13 @@ impl DisplayT for DisplayWin {
+                 GpuDisplayError::Allocate
+             })?,
+             host_display,
++            presenter,
++            hwnd,
++            width,
++            height,
++            framebuffer: vec![0; (width as usize) * (height as usize) * 4],
++            last_flush_start: None,
++            frame_id: 0,
+         }))
+     }
+ 
+@@ -414,6 +473,15 @@ pub(crate) struct SurfaceWin {
+     close_requested_event: Event,
+     #[allow(dead_code)]
+     host_display: Arc<Mutex<HostDisplayWrapper>>,
++    presenter: SharedFrame,
++    hwnd: HWND,
++    width: u32,
++    height: u32,
++    /// CPU BGRA scanout for the 2D (`ResourceFlush`) path on Windows.
++    framebuffer: Vec<u8>,
++    /// Set by `framebuffer()` and consumed by `flip()` for the copy+present measurement.
++    last_flush_start: Option<Instant>,
++    frame_id: u64,
+ }
+ 
+ impl GpuDisplaySurface for SurfaceWin {
+@@ -433,6 +501,44 @@ impl GpuDisplaySurface for SurfaceWin {
+         }
+     }
+ 
++    fn framebuffer(&mut self) -> Option<GpuDisplayFramebuffer> {
++        self.last_flush_start = Some(Instant::now());
++        let stride = self.width * 4;
++        Some(GpuDisplayFramebuffer::new(
++            VolatileSlice::new(self.framebuffer.as_mut_slice()),
++            stride,
++            4,
++        ))
++    }
++
++    fn next_buffer_in_use(&self) -> bool {
++        // `flip()` snapshots the scanout into a fresh `Vec`, so the guest buffer can be reused
++        // while the WndProc thread paints the published frame.
++        false
++    }
++
++    fn flip(&mut self) {
++        let start = self.last_flush_start.take();
++        let publish = Instant::now();
++        self.frame_id = self.frame_id.wrapping_add(1);
++        let frame_id = self.frame_id;
++        let frame = Arc::new(Frame {
++            width: self.width,
++            height: self.height,
++            pixels: self.framebuffer.clone(),
++            frame_id,
++            start,
++            publish,
++        });
++        *self.presenter.lock() = Some(frame);
++        // SAFETY: `hwnd` is the live window owned by the WndProc thread for the lifetime of the
++        // display; `PostMessageW` only queues a message to it and does not dereference the
++        // published frame. The frame is reclaimed from the shared slot on the WndProc thread.
++        if unsafe { PostMessageW(self.hwnd, WM_APP_PRESENT, 0, 0) } == 0 {
++            warn!("Failed to post WM_APP_PRESENT");
++        }
++    }
++
+     fn set_mouse_mode(&mut self, mouse_mode: MouseMode) {
+         if let Some(wndproc_thread) = self.wndproc_thread.upgrade() {
+             if let Err(e) =
+diff --git a/gpu_display/src/gpu_display_win/surface.rs b/gpu_display/src/gpu_display_win/surface.rs
+index 5e1f411..7ddfb16 100644
+--- a/gpu_display/src/gpu_display_win/surface.rs
++++ b/gpu_display/src/gpu_display_win/surface.rs
+@@ -2,16 +2,19 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++use std::fs::OpenOptions;
++use std::io::Write;
+ use std::ops::ControlFlow;
+ use std::ops::Deref;
+ #[cfg(feature = "gfxstream_display")]
+ use std::os::raw::c_int;
+-#[cfg(feature = "gfxstream_display")]
+ use std::os::raw::c_void;
+ use std::rc::Rc;
+ use std::sync::Arc;
+ use std::sync::Weak;
+ use std::time::Instant;
++use std::time::SystemTime;
++use std::time::UNIX_EPOCH;
+ 
+ use anyhow::Context;
+ use anyhow::Result;
+@@ -21,6 +24,7 @@ use base::warn;
+ use base::Tube;
+ use euclid::size2;
+ use euclid::Box2D;
++use euclid::Point2D;
+ use euclid::Size2D;
+ use metrics::sys::windows::Metrics;
+ use sync::Mutex;
+@@ -33,15 +37,34 @@ use winapi::shared::minwindef::LPARAM;
+ use winapi::shared::minwindef::LRESULT;
+ use winapi::shared::minwindef::TRUE;
+ use winapi::shared::minwindef::WPARAM;
++use winapi::shared::windef::HDC;
++use winapi::shared::windef::HWND;
++use winapi::shared::windef::RECT;
++use winapi::um::wingdi::BITMAPINFO;
++use winapi::um::wingdi::BITMAPINFOHEADER;
++use winapi::um::wingdi::BI_RGB;
++use winapi::um::wingdi::DIB_RGB_COLORS;
++use winapi::um::wingdi::SRCCOPY;
++use winapi::um::wingdi::StretchDIBits;
++use winapi::um::winuser::BeginPaint;
++use winapi::um::winuser::EndPaint;
++use winapi::um::winuser::GetClientRect;
++use winapi::um::winuser::GetDC;
++use winapi::um::winuser::InvalidateRect;
++use winapi::um::winuser::PAINTSTRUCT;
++use winapi::um::winuser::ReleaseDC;
++use winapi::um::winuser::SWP_NOACTIVATE;
++use winapi::um::winuser::SWP_NOZORDER;
+ use winapi::um::winuser::VK_F4;
+ use winapi::um::winuser::VK_MENU;
+ use winapi::um::winuser::WM_CLOSE;
++use winapi::um::winuser::WM_ERASEBKGND;
++use winapi::um::winuser::WM_PAINT;
+ 
+ use super::keyboard_input_manager::KeyboardInputManager;
+ use super::math_util::Size2DCheckedCast;
+ use super::mouse_input_manager::MouseInputManager;
+ use super::virtual_display_manager::NoopVirtualDisplayManager as VirtualDisplayManager;
+-#[cfg(feature = "gfxstream_display")]
+ use super::window::BasicWindow;
+ use super::window::GuiWindow;
+ use super::window_manager::NoopWindowManager as WindowManager;
+@@ -50,9 +73,12 @@ use super::window_message_processor::SurfaceResources;
+ use super::window_message_processor::WindowMessage;
+ use super::window_message_processor::WindowPosMessage;
+ use super::window_message_processor::HANDLE_WINDOW_MESSAGE_TIMEOUT;
++use super::Frame;
+ use super::HostDisplayWrapper;
+ use super::HostWindowSpace;
+ use super::MouseMode;
++use super::SharedFrame;
++use super::WM_APP_PRESENT;
+ use crate::EventDeviceKind;
+ 
+ #[cfg(feature = "gfxstream_display")]
+@@ -133,16 +159,20 @@ pub struct Surface {
+     #[allow(dead_code)]
+     gpu_main_display_tube: Option<Rc<Tube>>,
+     host_display: Arc<Mutex<HostDisplayWrapper>>,
++    presenter: SharedFrame,
++    last_frame: Option<Arc<Frame>>,
++    last_logged_frame_id: u64,
+ }
+ 
+ impl Surface {
+-    pub fn new(
++    pub(crate) fn new(
+         surface_id: u32,
+         window: &GuiWindow,
+         _metrics: Option<Weak<Metrics>>,
+         display_params: &DisplayParameters,
+         resources: SurfaceResources,
+         host_display: Arc<Mutex<HostDisplayWrapper>>,
++        presenter: SharedFrame,
+     ) -> Result<Self> {
+         static CONTEXT_MESSAGE: &str = "When creating Surface";
+         info!(
+@@ -177,19 +207,39 @@ impl Surface {
+             display_event_dispatcher,
+         );
+ 
++        let display_properties = DisplayProperties::from(display_params);
++        let window_manager = WindowManager::new(
++            window,
++            &display_properties,
++            initial_host_viewport_size,
++            gpu_main_display_tube.clone(),
++        )
++        .context(CONTEXT_MESSAGE)?;
++
++        if !display_properties.start_hidden {
++            let window_rect = super::math_util::Rect::new(
++                Point2D::new(0, 0),
++                Size2D::new(
++                    display_properties.window_width as i32,
++                    display_properties.window_height as i32,
++                ),
++            );
++            window
++                .set_pos(&window_rect, SWP_NOACTIVATE | SWP_NOZORDER)
++                .context("set the initial window position")?;
++            window.show();
++        }
++
+         Ok(Surface {
+             surface_id,
+             mouse_input,
+-            window_manager: WindowManager::new(
+-                window,
+-                &display_params.into(),
+-                initial_host_viewport_size,
+-                gpu_main_display_tube.clone(),
+-            )
+-            .context(CONTEXT_MESSAGE)?,
++            window_manager,
+             virtual_display_manager,
+             gpu_main_display_tube,
+             host_display,
++            presenter,
++            last_frame: None,
++            last_logged_frame_id: 0,
+         })
+     }
+ 
+@@ -304,10 +354,18 @@ impl Surface {
+             WindowMessage::WindowActivate { .. }
+             | WindowMessage::Mouse(_)
+             | WindowMessage::KeyboardFocus => (),
+-            WindowMessage::Other(..) => {
+-                // Request default processing for messages that we don't explicitly handle.
+-                ret = None;
+-            }
++            WindowMessage::Other(packet) => match packet.msg {
++                WM_APP_PRESENT => self.paint_from_present_message(window),
++                WM_PAINT => self.paint_from_paint_message(window),
++                WM_ERASEBKGND => {
++                    // The last frame fills the whole client area, so suppress background erasing.
++                    ret = Some(1);
++                }
++                _ => {
++                    // Request default processing for messages that we don't explicitly handle.
++                    ret = None;
++                }
++            },
+         }
+         ret
+     }
+@@ -345,8 +403,24 @@ impl Surface {
+         window: &GuiWindow,
+         message: WindowPosMessage,
+     ) -> Option<LRESULT> {
++        let resized = matches!(
++            message,
++            WindowPosMessage::WindowPosChanged { .. }
++                | WindowPosMessage::WindowSizeChanged { .. }
++        );
+         self.window_manager
+             .handle_window_pos_message(window, &message);
++        if resized {
++            if let Ok(client_rect) = window.get_client_rect() {
++                self.update_host_viewport_size(window, &client_rect.size);
++            }
++            // SAFETY: `window` is the live window owned by the WndProc thread; `InvalidateRect`
++            // only marks its client area for repaint and does not retain the null rect pointer.
++            unsafe {
++                let hwnd = window.handle();
++                InvalidateRect(hwnd, std::ptr::null(), 0);
++            }
++        }
+         match message {
+             WindowPosMessage::WindowPosChanged { .. } => {
+                 // Request default processing, otherwise `WM_SIZE` and `WM_MOVE` won't be sent.
+@@ -365,4 +439,121 @@ impl Surface {
+         let new_size = size2(LOWORD(l_param as u32) as i32, HIWORD(l_param as u32) as i32);
+         self.update_host_viewport_size(window, &new_size);
+     }
++
++    fn draw_frame(&mut self, hwnd: HWND, hdc: HDC, frame: &Arc<Frame>) {
++        let expected_len = (frame.width as usize)
++            .saturating_mul(frame.height as usize)
++            .saturating_mul(4);
++        if frame.pixels.len() != expected_len {
++            error!("Refusing to present a frame with an unexpected pixel length");
++            return;
++        }
++        // SAFETY: `hwnd` is the live window owned by the WndProc thread, `hdc` is a valid device
++        // context obtained by `GetDC` or `BeginPaint` on that same window, and `frame.pixels`
++        // holds exactly `width * height * 4` bytes for the top-down 32-bpp `BITMAPINFO` below.
++        unsafe {
++            let mut client: RECT = std::mem::zeroed();
++            if GetClientRect(hwnd, &mut client) != 0 {
++                let client_width = client.right - client.left;
++                let client_height = client.bottom - client.top;
++                if client_width > 0 && client_height > 0 {
++                    let mut bitmap_info: BITMAPINFO = std::mem::zeroed();
++                    bitmap_info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
++                    bitmap_info.bmiHeader.biWidth = frame.width as i32;
++                    bitmap_info.bmiHeader.biHeight = -(frame.height as i32);
++                    bitmap_info.bmiHeader.biPlanes = 1;
++                    bitmap_info.bmiHeader.biBitCount = 32;
++                    bitmap_info.bmiHeader.biCompression = BI_RGB;
++                    StretchDIBits(
++                        hdc,
++                        0,
++                        0,
++                        client_width,
++                        client_height,
++                        0,
++                        0,
++                        frame.width as i32,
++                        frame.height as i32,
++                        frame.pixels.as_ptr() as *const c_void,
++                        &bitmap_info,
++                        DIB_RGB_COLORS,
++                        SRCCOPY,
++                    );
++                }
++            }
++        }
++
++        if frame.frame_id == self.last_logged_frame_id {
++            return;
++        }
++        self.last_logged_frame_id = frame.frame_id;
++        let Some(start) = frame.start else {
++            return;
++        };
++        let end = Instant::now();
++        let copy_us = frame.publish.duration_since(start).as_micros() as u64;
++        let paint_us = end.duration_since(frame.publish).as_micros() as u64;
++        let total_us = end.duration_since(start).as_micros() as u64;
++        let unix_ms = SystemTime::now()
++            .duration_since(UNIX_EPOCH)
++            .map(|elapsed| elapsed.as_millis() as u64)
++            .unwrap_or(0);
++        if let Ok(path) = std::env::var("SERAPIS_2D_PRESENTER_LOG") {
++            if !path.is_empty() {
++                if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
++                    let _ = writeln!(
++                        file,
++                        "{unix_ms},{},{copy_us},{paint_us},{total_us}",
++                        frame.frame_id
++                    );
++                }
++            }
++        }
++    }
++
++    fn paint_from_present_message(&mut self, window: &GuiWindow) {
++        let pending = self.presenter.lock().take();
++        let Some(frame) = pending else {
++            return;
++        };
++        self.last_frame = Some(Arc::clone(&frame));
++        // SAFETY: `window` is the live window owned by the WndProc thread; `GetDC` returns a DC
++        // for its client area which is released before this function returns.
++        unsafe {
++            let hwnd = window.handle();
++            let hdc = GetDC(hwnd);
++            if hdc.is_null() {
++                return;
++            }
++            self.draw_frame(hwnd, hdc, &frame);
++            // SAFETY: `hdc` was obtained from `GetDC(hwnd)` above and is still valid here.
++            ReleaseDC(hwnd, hdc);
++        }
++    }
++
++    fn paint_from_paint_message(&mut self, window: &GuiWindow) {
++        // SAFETY: `window` is the live window owned by the WndProc thread; `BeginPaint` fills
++        // `paint_struct` and must be paired with `EndPaint` on the same window and DC.
++        unsafe {
++            let hwnd = window.handle();
++            let mut paint_struct: PAINTSTRUCT = std::mem::zeroed();
++            let hdc = BeginPaint(hwnd, &mut paint_struct);
++            if hdc.is_null() {
++                return;
++            }
++            let pending = self.presenter.lock().take();
++            let frame = match pending {
++                Some(frame) => {
++                    self.last_frame = Some(Arc::clone(&frame));
++                    Some(frame)
++                }
++                None => self.last_frame.clone(),
++            };
++            if let Some(frame) = frame {
++                self.draw_frame(hwnd, hdc, &frame);
++            }
++            // SAFETY: `hdc` and `paint_struct` came from `BeginPaint(hwnd, ...)` above.
++            EndPaint(hwnd, &mut paint_struct);
++        }
++    }
+ }

@@ -1,0 +1,179 @@
+/* CSS @property declarations enable pure-CSS smooth animation of metallic conic fallbacks. */
+@property --btn-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 225deg;
+}
+
+@property --btn-prox {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --btn-halo-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --spec-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --spec-y {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 30%;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core Obsidian Spatial Surfaces */
+  --bg-base: #050a14;
+  --bg-rail: #07080b;
+  --bg-elevated: #0b0e14;
+  --bg-glass: #141821;
+  --bg-glass-alpha: rgba(20, 24, 33, 0.72);
+  --bg-glass-strong: rgba(16, 18, 22, 0.86);
+  --bg-glass-native: rgba(25, 29, 38, 0.345);
+  --bg-core: #090a0d;
+  --bg-hover: rgba(232, 237, 245, 0.055);
+  --bg-active: rgba(232, 237, 245, 0.09);
+
+  /* Hairlines & Specular Edges */
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-capsule: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.48);
+
+  /* Typography Ink (WCAG >= 4.5:1 on #050A14 / #0B0E14 / #141821) */
+  --ink-primary: #e8edf5;
+  --ink-secondary: #a4b0c2;
+  --ink-muted: #7f8ca1;
+  --ink-on-accent: #050a14;
+
+  /* Restrained Hardware Telemetry & Chrome Accents */
+  --accent-emerald: #00ff88;
+  --accent-lime: #76b900;
+  --accent-emerald-soft: rgba(0, 255, 136, 0.12);
+  --accent-platinum: #e8edf5;
+  --accent-cyan: #7bf0ff;
+  --accent-peach: #ffd29d;
+  --accent-violet: #c49bff;
+  --accent-lens: rgba(138, 190, 255, 0.15);
+  --accent-warn: #f5b961;
+  --accent-danger: #f87171;
+  --accent-danger-soft: rgba(248, 113, 113, 0.14);
+
+  /* Typography Families */
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* All 18 Sakuga VFX --sk-* Variables (AegisDroid Obsidian subtle-on) */
+  --sk-card: #0b0e14;
+  --sk-ink: #e8edf5;
+  --sk-dim: #7c8698;
+  --sk-soft: rgba(196, 155, 255, 0.22);
+  --sk-pri: #c49bff;
+  --sk-pri-ink: #050a14;
+  --sk-acc: #00ff88;
+  --sk-track: #1a202c;
+  --sk-r: 12px;
+  --sk-bw: 1px;
+  --sk-sh: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --sk-btn-sh: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --sk-btn-line: rgba(255, 255, 255, 0.12);
+  --sk-alt-sh: none;
+  --sk-alt-line: rgba(255, 255, 255, 0.09);
+  --sk-tick: #00ff88;
+  --sk-fill: #00ff88;
+  --sk-on-pri: #050a14;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Adaptive Light Theme (newtube-liquid-glass light fill + >= 4.5:1 dark ink) */
+  --bg-base: #eef2f8;
+  --bg-rail: #10141c;
+  --bg-elevated: #f8fafd;
+  --bg-glass: #f5f8fd;
+  --bg-glass-alpha: rgba(245, 248, 253, 0.72);
+  --bg-glass-strong: rgba(245, 248, 253, 0.88);
+  --bg-glass-native: rgba(245, 248, 253, 0.573);
+  --bg-core: #0e131d;
+  --bg-hover: rgba(14, 19, 29, 0.055);
+  --bg-active: rgba(14, 19, 29, 0.095);
+
+  --border-hairline: rgba(14, 19, 29, 0.11);
+  --border-capsule: rgba(14, 19, 29, 0.12);
+  --border-strong: rgba(14, 19, 29, 0.22);
+  --specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --shadow-panel: 0 10px 28px rgba(15, 23, 42, 0.12);
+
+  /* Crisp dark ink >= 4.5:1 contrast on #EEF2F8 / #F5F8FD / #F8FAFD */
+  --ink-primary: #0e131d;
+  --ink-secondary: #334055;
+  --ink-muted: #526074;
+  --ink-on-accent: #ffffff;
+
+  --accent-emerald: #059669;
+  --accent-lime: #4d7c0f;
+  --accent-emerald-soft: rgba(5, 150, 105, 0.12);
+  --accent-platinum: #0e131d;
+  --accent-cyan: #0891b2;
+  --accent-peach: #b45309;
+  --accent-violet: #5b4ce6;
+  --accent-lens: rgba(14, 19, 29, 0.08);
+  --accent-warn: #b45309;
+  --accent-danger: #dc2626;
+  --accent-danger-soft: rgba(220, 38, 38, 0.1);
+
+  /* All 18 Sakuga VFX --sk-* Variables (Adaptive Light) */
+  --sk-card: #f5f8fd;
+  --sk-ink: #0e131d;
+  --sk-dim: #5b6577;
+  --sk-soft: rgba(124, 134, 152, 0.24);
+  --sk-pri: #5b4ce6;
+  --sk-pri-ink: #ffffff;
+  --sk-acc: #059669;
+  --sk-track: #dce3ee;
+  --sk-r: 12px;
+  --sk-bw: 1px;
+  --sk-sh: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --sk-btn-sh: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --sk-btn-line: rgba(15, 23, 42, 0.14);
+  --sk-alt-sh: none;
+  --sk-alt-line: rgba(15, 23, 42, 0.1);
+  --sk-tick: #059669;
+  --sk-fill: #059669;
+  --sk-on-pri: #ffffff;
+}
+
+/* Cursor-Reactive Specular Typography Utility */
+.specular-heading {
+  background-image: radial-gradient(
+    180px circle at var(--spec-x) var(--spec-y),
+    #ffffff 0%,
+    var(--ink-primary) 42%,
+    var(--ink-secondary) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme="light"] .specular-heading {
+  background-image: radial-gradient(
+    180px circle at var(--spec-x) var(--spec-y),
+    #2e3c54 0%,
+    var(--ink-primary) 48%,
+    #3d4a61 100%
+  );
+}

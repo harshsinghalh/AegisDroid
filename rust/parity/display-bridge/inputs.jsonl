@@ -1,0 +1,8 @@
+{"caseId":"pacer_steady_60hz","fn":"frame_pacer_telemetry","args":{"refreshRate":"hz60","frameTimesMs":[16.666666,16.666666,16.666666,16.666666,16.666666,16.666666,16.666666,16.666666,16.666666,16.666666]}}
+{"caseId":"pacer_steady_120hz","fn":"frame_pacer_telemetry","args":{"refreshRate":"hz120","frameTimesMs":[8.333333,8.333333,8.333333,8.333333,8.333333,8.333333,8.333333,8.333333]}}
+{"caseId":"pacer_spike_drop_60hz","fn":"frame_pacer_telemetry","args":{"refreshRate":"hz60","frameTimesMs":[16.0,16.0,16.0,16.0,16.0,16.0,16.0,16.0,16.0,40.0]}}
+{"caseId":"pacer_100_frames_with_1p_low","fn":"frame_pacer_telemetry","args":{"refreshRate":"hz60","frameTimesMs":"repeat_16_x98_then_32_then_50"}}
+{"caseId":"negotiate_auto_vulkan_available","fn":"backend_negotiate","args":{"requested":"auto","vulkanGfxstream":true,"dx12Angle":true}}
+{"caseId":"negotiate_auto_dx12_only","fn":"backend_negotiate","args":{"requested":"auto","vulkanGfxstream":false,"dx12Angle":true}}
+{"caseId":"negotiate_auto_software_fallback","fn":"backend_negotiate","args":{"requested":"auto","vulkanGfxstream":false,"dx12Angle":false}}
+{"caseId":"negotiate_forced_vulkan_missing_falls_back","fn":"backend_negotiate","args":{"requested":"vulkanGfxstream","vulkanGfxstream":false,"dx12Angle":false}}

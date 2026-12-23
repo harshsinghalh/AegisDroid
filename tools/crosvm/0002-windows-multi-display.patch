@@ -1,0 +1,139 @@
+diff --git a/gpu_display/src/gpu_display_win/surface.rs b/gpu_display/src/gpu_display_win/surface.rs
+index 7ddfb16..ba16409 100644
+--- a/gpu_display/src/gpu_display_win/surface.rs
++++ b/gpu_display/src/gpu_display_win/surface.rs
+@@ -40,19 +40,19 @@ use winapi::shared::minwindef::WPARAM;
+ use winapi::shared::windef::HDC;
+ use winapi::shared::windef::HWND;
+ use winapi::shared::windef::RECT;
++use winapi::um::wingdi::StretchDIBits;
+ use winapi::um::wingdi::BITMAPINFO;
+ use winapi::um::wingdi::BITMAPINFOHEADER;
+ use winapi::um::wingdi::BI_RGB;
+ use winapi::um::wingdi::DIB_RGB_COLORS;
+ use winapi::um::wingdi::SRCCOPY;
+-use winapi::um::wingdi::StretchDIBits;
+ use winapi::um::winuser::BeginPaint;
+ use winapi::um::winuser::EndPaint;
+ use winapi::um::winuser::GetClientRect;
+ use winapi::um::winuser::GetDC;
+ use winapi::um::winuser::InvalidateRect;
+-use winapi::um::winuser::PAINTSTRUCT;
+ use winapi::um::winuser::ReleaseDC;
++use winapi::um::winuser::PAINTSTRUCT;
+ use winapi::um::winuser::SWP_NOACTIVATE;
+ use winapi::um::winuser::SWP_NOZORDER;
+ use winapi::um::winuser::VK_F4;
+@@ -405,8 +405,7 @@ impl Surface {
+     ) -> Option<LRESULT> {
+         let resized = matches!(
+             message,
+-            WindowPosMessage::WindowPosChanged { .. }
+-                | WindowPosMessage::WindowSizeChanged { .. }
++            WindowPosMessage::WindowPosChanged { .. } | WindowPosMessage::WindowSizeChanged { .. }
+         );
+         self.window_manager
+             .handle_window_pos_message(window, &message);
+diff --git a/src/crosvm/cmdline.rs b/src/crosvm/cmdline.rs
+index e5ba489..9d9d51a 100644
+--- a/src/crosvm/cmdline.rs
++++ b/src/crosvm/cmdline.rs
+@@ -3013,16 +3013,6 @@ impl TryFrom<RunCommand> for super::config::Config {
+                 }
+             }
+ 
+-            #[cfg(windows)]
+-            if let Some(gpu_parameters) = &cfg.gpu_parameters {
+-                let num_displays = gpu_parameters.display_params.len();
+-                if num_displays > 1 {
+-                    return Err(format!(
+-                        "Only one display is supported (supplied {num_displays})"
+-                    ));
+-                }
+-            }
+-
+             #[cfg(any(target_os = "android", target_os = "linux"))]
+             {
+                 cfg.gpu_cgroup_path = cmd.gpu_cgroup_path;
+diff --git a/src/crosvm/gpu_config.rs b/src/crosvm/gpu_config.rs
+index 23f2f2f..03ab321 100644
+--- a/src/crosvm/gpu_config.rs
++++ b/src/crosvm/gpu_config.rs
+@@ -131,8 +131,6 @@ mod tests {
+             .unwrap();
+             assert!(Config::try_from(command).is_err());
+         }
+-        // TODO(b/332910955): Remove the single display restriction on Windows and enable this test.
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+         {
+             let command = crate::crosvm::cmdline::RunCommand::from_args(
+                 &[],
+@@ -146,7 +144,6 @@ mod tests {
+             .unwrap();
+             assert!(Config::try_from(command).is_err());
+         }
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+         {
+             let config: Config = crate::crosvm::cmdline::RunCommand::from_args(
+                 &[],
+@@ -683,60 +680,6 @@ mod tests {
+         }
+     }
+ 
+-    #[cfg(windows)]
+-    #[test]
+-    fn parse_gpu_options_and_gpu_display_options_multi_display_unsupported_on_windows() {
+-        let command = crate::crosvm::cmdline::RunCommand::from_args(
+-            &[],
+-            &[
+-                "--gpu-display",
+-                "mode=borderless_full_screen",
+-                "--gpu-display",
+-                "mode=borderless_full_screen",
+-                "/dev/null",
+-            ],
+-        )
+-        .unwrap();
+-        assert!(Config::try_from(command).is_err());
+-
+-        let command = crate::crosvm::cmdline::RunCommand::from_args(
+-            &[],
+-            &[
+-                "--gpu",
+-                "width=1280,height=720",
+-                "--gpu-display",
+-                "mode=borderless_full_screen",
+-                "/dev/null",
+-            ],
+-        )
+-        .unwrap();
+-        assert!(Config::try_from(command).is_err());
+-
+-        let command = crate::crosvm::cmdline::RunCommand::from_args(
+-            &[],
+-            &[
+-                "--gpu",
+-                "displays=[[mode=windowed[1280,720]]]",
+-                "--gpu-display",
+-                "mode=borderless_full_screen",
+-                "/dev/null",
+-            ],
+-        )
+-        .unwrap();
+-        assert!(Config::try_from(command).is_err());
+-
+-        let command = crate::crosvm::cmdline::RunCommand::from_args(
+-            &[],
+-            &[
+-                "--gpu",
+-                "displays=[[mode=windowed[500,600]],[mode=windowed[700,800]]]",
+-                "/dev/null",
+-            ],
+-        )
+-        .unwrap();
+-        assert!(Config::try_from(command).is_err());
+-    }
+-
+     #[test]
+     fn parse_gpu_options_cache_size() {
+         {
