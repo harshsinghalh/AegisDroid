@@ -127,10 +127,11 @@ fn run_windows_preflight(
     crosvm_path: Option<String>,
     crosvm_verified: bool,
 ) -> HostPreflightReport {
+    use windows_sys::Win32::Foundation::FreeLibrary;
     use windows_sys::Win32::System::Hypervisor::{
         WHV_CAPABILITY, WHV_CAPABILITY_CODE, WHvCapabilityCodeHypervisorPresent,
     };
-    use windows_sys::Win32::System::LibraryLoader::{FreeLibrary, GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows_sys::Win32::System::SystemInformation::{
         GetNativeSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, SYSTEM_INFO,
     };

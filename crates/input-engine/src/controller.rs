@@ -262,7 +262,8 @@ pub mod xinput {
                     "XInput user index {index} must be in 0..=3."
                 )));
             }
-            let mut state = XINPUT_STATE::default();
+            // SAFETY: `XINPUT_STATE` is a plain-old-data C struct of integers.
+            let mut state: XINPUT_STATE = unsafe { std::mem::zeroed() };
             // SAFETY: `state` is initialized and valid for the duration of the FFI call.
             let code = unsafe { XInputGetState(index, &mut state) };
             if code == ERROR_DEVICE_NOT_CONNECTED {
