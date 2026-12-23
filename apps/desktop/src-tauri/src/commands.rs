@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use adb_fast::{ZipSafetyLimits, inspect_package_bundle, parse_uiautomator_xml};
+use adb_fast::{ZipSafetyLimits, parse_uiautomator_xml};
 use ai_runtime::{
     AdvisorInput, AiBackendKind, DetectedEndpoint, LoopbackAiClient, PerformanceAdvice,
     analyze_performance, pinned_sidecar_specs, sanitize_idle_unload_minutes,
@@ -51,7 +51,7 @@ pub fn update_app_settings(
 ) -> Result<AppSettingsDto, AegisError> {
     let mut sanitized = settings;
     sanitized.ai_config.idle_unload_minutes =
-        sanitize_idle_unload_minutes(sanitized.ai_config.idle_unload_minutes);
+        sanitize_idle_unload_minutes(sanitized.ai_config.idle_unload_minutes.into());
     sanitized.audio_volume = sanitized.audio_volume.clamp(0.0, 1.0);
     let mut guard = state.settings.lock().map_err(|_| lock_err("settings"))?;
     *guard = sanitized.clone();
@@ -554,7 +554,7 @@ pub fn ai_configure(
     config: AiConfigDto,
 ) -> Result<AiConfigDto, AegisError> {
     let mut cfg = config;
-    cfg.idle_unload_minutes = sanitize_idle_unload_minutes(cfg.idle_unload_minutes);
+    cfg.idle_unload_minutes = sanitize_idle_unload_minutes(cfg.idle_unload_minutes.into());
     if !cfg.custom_url.trim().is_empty() {
         validate_inference_endpoint(&cfg.custom_url, cfg.allow_remote)?;
     }

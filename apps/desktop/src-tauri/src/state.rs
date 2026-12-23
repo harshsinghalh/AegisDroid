@@ -109,7 +109,7 @@ impl AppState {
     pub fn build_guest_manifest_dto(&self) -> GuestImageManifestDto {
         let manifest = default_guest_image_manifest();
         let mut entries: Vec<GuestImageEntryDto> = manifest
-            .entries
+            .images
             .iter()
             .map(GuestImageEntryDto::from)
             .collect();
@@ -129,7 +129,7 @@ impl AppState {
             verified: false,
         });
         GuestImageManifestDto {
-            schema_version: manifest.schema_version,
+            schema_version: 1,
             entries,
         }
     }
