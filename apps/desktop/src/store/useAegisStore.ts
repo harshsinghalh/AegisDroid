@@ -11,6 +11,7 @@ import {
   buildHonestMockTelemetry,
   formatAegisError,
   ipc,
+  isTauriRuntime,
   isValidSha256Hex,
 } from "@/lib/ipc";
 import {
@@ -129,6 +130,7 @@ export interface AegisStore {
   createInstance: (name: string, group?: string, guestImageId?: string) => void;
   deleteInstance: (id: string) => void;
   requestStartInstance: (id: string) => Promise<void>;
+  downloadGuestImage: (imageId: string) => Promise<void>;
   updateKeymapOpacity: (profileId: string, opacity: number) => void;
   toggleKeymapLock: (profileId: string) => void;
   moveKeymapBinding: (profileId: string, bindingId: string, xNorm: number, yNorm: number) => void;
@@ -138,6 +140,8 @@ export interface AegisStore {
   setAiIdleUnloadMinutes: (minutes: IdleUnloadMinutes) => void;
   setAiVoiceProvider: (provider: "WebSpeech" | "WhisperCpp") => void;
   setAiPhase: (phase: AiAgentVisualPhase) => void;
+  refreshAiEndpoints: () => Promise<void>;
+  downloadSidecar: (sidecarId: OptionalSidecarSpec["id"]) => Promise<void>;
   sleepAiNow: () => Promise<void>;
   submitAiPrompt: (text: string) => void;
   requestDemoProposal: () => void;
@@ -202,22 +206,41 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
   toasts: [],
 
   bootstrap: async () => {
-    const [preflight, instances, manifest, profiles, armBridge, endpoints, sidecars, benchmarks, aiStatus] =
-      await Promise.all([
-        ipc.getHostPreflight(),
-        ipc.listInstances(),
-        ipc.getGuestImageManifest(),
-        ipc.listKeymapProfiles(),
-        ipc.getArmBridgeStatus(),
-        ipc.aiDetectEndpoints(),
-        ipc.sidecarGetStatus(),
-        ipc.getLatestBenchmarkReport(),
-        ipc.aiGetStatus(),
-      ]);
+    const [
+      preflight,
+      settings,
+      instances,
+      manifest,
+      profiles,
+      armBridge,
+      endpoints,
+      sidecars,
+      benchmarks,
+      aiStatus,
+    ] = await Promise.all([
+      ipc.getHostPreflight(),
+      ipc.getAppSettings(),
+      ipc.listInstances(),
+      ipc.getGuestImageManifest(),
+      ipc.listKeymapProfiles(),
+      ipc.getArmBridgeStatus(),
+      ipc.aiDetectEndpoints(),
+      ipc.sidecarGetStatus(),
+      ipc.getLatestBenchmarkReport(),
+      ipc.aiGetStatus(),
+    ]);
+
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-theme", settings.theme);
+    }
 
     const anyInstalled = manifest.entries.some((e) => e.installed);
     set({
       preflight,
+      settings,
+      theme: settings.theme,
+      sakugaMode: settings.sakugaMode,
+      aiConfig: settings.aiConfig,
       instances,
       selectedInstanceId: instances[0]?.id ?? null,
       guestImages: manifest.entries,
@@ -246,11 +269,20 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute("data-theme", theme);
     }
-    set((s) => ({ theme, settings: { ...s.settings, theme } }));
+    const nextSettings = { ...get().settings, theme };
+    set({ theme, settings: nextSettings });
+    if (isTauriRuntime()) {
+      void ipc.updateAppSettings(nextSettings).catch(() => {});
+    }
   },
 
-  setSakugaMode: (sakugaMode) =>
-    set((s) => ({ sakugaMode, settings: { ...s.settings, sakugaMode } })),
+  setSakugaMode: (sakugaMode) => {
+    const nextSettings = { ...get().settings, sakugaMode };
+    set({ sakugaMode, settings: nextSettings });
+    if (isTauriRuntime()) {
+      void ipc.updateAppSettings(nextSettings).catch(() => {});
+    }
+  },
 
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   toggleKeymapHud: () => set((s) => ({ keymapHudVisible: !s.keymapHudVisible })),
@@ -283,17 +315,32 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
       instances: [...s.instances, newInst],
       selectedInstanceId: newInst.id,
     }));
+    if (isTauriRuntime()) {
+      void ipc
+        .createInstance(cleanName, group, guestImageId)
+        .then((persisted) => {
+          set((s) => ({
+            instances: s.instances.map((i) => (i.id === newInst.id ? persisted : i)),
+            selectedInstanceId: persisted.id,
+          }));
+        })
+        .catch(() => {});
+    }
     get().pushToast({ tone: "info", title: `Created ${cleanName}`, detail: "Guest stopped until WHPX host attaches." });
   },
 
-  deleteInstance: (id) =>
+  deleteInstance: (id) => {
     set((s) => {
       const remaining = s.instances.filter((i) => i.id !== id);
       return {
         instances: remaining,
         selectedInstanceId: s.selectedInstanceId === id ? remaining[0]?.id ?? null : s.selectedInstanceId,
       };
-    }),
+    });
+    if (isTauriRuntime()) {
+      void ipc.deleteInstance(id).catch(() => {});
+    }
+  },
 
   requestStartInstance: async (id) => {
     const res = await ipc.startInstance(id);
@@ -302,6 +349,25 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
         tone: "warn",
         title: res.error.code,
         detail: `${res.error.message}${res.error.remediation ? ` ${res.error.remediation}` : ""}`,
+      });
+    }
+  },
+
+  downloadGuestImage: async (imageId) => {
+    try {
+      const manifest = await ipc.downloadGuestImage(imageId);
+      set({ guestImages: manifest.entries });
+      get().pushToast({
+        tone: "success",
+        title: "Guest image verified",
+        detail: `${imageId} downloaded and checksum verified.`,
+      });
+    } catch (err) {
+      const parsed = formatAegisError(err);
+      get().pushToast({
+        tone: "warn",
+        title: parsed.code,
+        detail: parsed.message,
       });
     }
   },
@@ -345,35 +411,75 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
       queuedPackages: [plan, ...s.queuedPackages].slice(0, 12),
     })),
 
-  setAiMode: (mode) =>
-    set((s) => ({
-      aiConfig: { ...s.aiConfig, mode },
-      settings: { ...s.settings, aiConfig: { ...s.aiConfig, mode } },
-    })),
+  setAiMode: (mode) => {
+    const aiConfig = { ...get().aiConfig, mode };
+    set((s) => ({ aiConfig, settings: { ...s.settings, aiConfig } }));
+    if (isTauriRuntime()) {
+      void ipc.aiConfigure(aiConfig).catch(() => {});
+    }
+  },
 
-  setAiCustomUrl: (customUrl) =>
-    set((s) => ({
-      aiConfig: { ...s.aiConfig, customUrl },
-      settings: { ...s.settings, aiConfig: { ...s.aiConfig, customUrl } },
-    })),
+  setAiCustomUrl: (customUrl) => {
+    const aiConfig = { ...get().aiConfig, customUrl };
+    set((s) => ({ aiConfig, settings: { ...s.settings, aiConfig } }));
+    if (isTauriRuntime()) {
+      void ipc.aiConfigure(aiConfig).catch(() => {});
+    }
+  },
 
-  setAiIdleUnloadMinutes: (idleUnloadMinutes) =>
+  setAiIdleUnloadMinutes: (idleUnloadMinutes) => {
+    const aiConfig = { ...get().aiConfig, idleUnloadMinutes };
     set((s) => ({
-      aiConfig: { ...s.aiConfig, idleUnloadMinutes },
+      aiConfig,
       aiStatus: { ...s.aiStatus, idleUnloadMinutes },
-      settings: {
-        ...s.settings,
-        aiConfig: { ...s.aiConfig, idleUnloadMinutes },
-      },
-    })),
+      settings: { ...s.settings, aiConfig },
+    }));
+    if (isTauriRuntime()) {
+      void ipc.aiConfigure(aiConfig).catch(() => {});
+    }
+  },
 
-  setAiVoiceProvider: (voiceProvider) =>
-    set((s) => ({
-      aiConfig: { ...s.aiConfig, voiceProvider },
-      settings: { ...s.settings, aiConfig: { ...s.aiConfig, voiceProvider } },
-    })),
+  setAiVoiceProvider: (voiceProvider) => {
+    const aiConfig = { ...get().aiConfig, voiceProvider };
+    set((s) => ({ aiConfig, settings: { ...s.settings, aiConfig } }));
+    if (isTauriRuntime()) {
+      void ipc.aiConfigure(aiConfig).catch(() => {});
+    }
+  },
 
   setAiPhase: (aiPhase) => set({ aiPhase }),
+
+  refreshAiEndpoints: async () => {
+    const endpoints = await ipc.aiDetectEndpoints();
+    set({ aiEndpoints: endpoints });
+    const online = endpoints.filter((e) => e.reachable).length;
+    get().pushToast({
+      tone: online > 0 ? "success" : "info",
+      title: online > 0 ? `${online} local endpoint(s) online` : "No local AI server detected",
+      detail: "Checked Ollama (:11434), LM Studio (:1234), Jan (:1337), and custom URL.",
+    });
+  },
+
+  downloadSidecar: async (sidecarId) => {
+    try {
+      const updated = await ipc.sidecarDownload(sidecarId);
+      set((s) => ({
+        sidecars: s.sidecars.map((sc) => (sc.id === updated.id ? updated : sc)),
+      }));
+      get().pushToast({
+        tone: "success",
+        title: "Sidecar verified",
+        detail: `${updated.name} (${updated.tag}) passed SHA-256 verification.`,
+      });
+    } catch (err) {
+      const parsed = formatAegisError(err);
+      get().pushToast({
+        tone: "warn",
+        title: parsed.code,
+        detail: parsed.message,
+      });
+    }
+  },
 
   sleepAiNow: async () => {
     const idleUnloadMinutes = get().aiConfig.idleUnloadMinutes;
@@ -407,19 +513,55 @@ export const useAegisStore = create<AegisStore>((set, get) => ({
       text: trimmed,
       timestamp: new Date().toISOString(),
     };
-    const replyMsg: ChatMessage = {
-      id: `msg-a-${Date.now() + 1}`,
-      role: "assistant",
-      mode,
-      text:
-        "No local model endpoint is attached in preview mode. Connect Ollama (127.0.0.1:11434), LM Studio, Jan, or download the pinned llama-server b13642 sidecar under Settings -> Local AI.",
-      timestamp: new Date().toISOString(),
-    };
+    if (!isTauriRuntime()) {
+      const replyMsg: ChatMessage = {
+        id: `msg-a-${Date.now() + 1}`,
+        role: "assistant",
+        mode,
+        text:
+          "No local model endpoint is attached in preview mode. Connect Ollama (127.0.0.1:11434), LM Studio, Jan, or download the pinned llama-server b13642 sidecar under Settings -> Local AI.",
+        timestamp: new Date().toISOString(),
+      };
+      set((s) => ({
+        chatHistory: [...s.chatHistory, userMsg, replyMsg],
+        aiPhase: "thinking",
+      }));
+      return;
+    }
+
     set((s) => ({
-      chatHistory: [...s.chatHistory, userMsg, replyMsg],
+      chatHistory: [...s.chatHistory, userMsg],
       aiPhase: "thinking",
-      activeSection: s.activeSection === "settings" ? s.activeSection : s.activeSection,
     }));
+    void ipc
+      .aiSendPrompt(trimmed)
+      .then((content) => {
+        const replyMsg: ChatMessage = {
+          id: `msg-a-${Date.now()}`,
+          role: "assistant",
+          mode,
+          text: content,
+          timestamp: new Date().toISOString(),
+        };
+        set((s) => ({
+          chatHistory: [...s.chatHistory, replyMsg],
+          aiPhase: "done",
+        }));
+      })
+      .catch((err) => {
+        const parsed = formatAegisError(err);
+        const replyMsg: ChatMessage = {
+          id: `msg-a-${Date.now()}`,
+          role: "assistant",
+          mode,
+          text: `${parsed.code}: ${parsed.message}`,
+          timestamp: new Date().toISOString(),
+        };
+        set((s) => ({
+          chatHistory: [...s.chatHistory, replyMsg],
+          aiPhase: "idle",
+        }));
+      });
   },
 
   requestDemoProposal: () =>

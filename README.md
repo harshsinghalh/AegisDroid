@@ -52,15 +52,15 @@ Get-FileHash .\AegisDroid-setup.exe -Algorithm SHA256
 Every hypervisor row and BlueStacks 5 comparison row stays `null` / `Pending` until real runs finish on Windows WHPX hardware. Linux numbers come strictly from headless Chrome 158 UI verification and Rust unit tests.
 
 <!-- aegis:metrics:start -->
-Snapshot generated: `2026-12-23T10:36:51.000Z` | Overall status: `pending_windows_whpx_hardware`
+Snapshot generated: `2026-12-23T13:33:34.000Z` | Overall status: `pending_windows_whpx_hardware`
 
 | Metric | Value | Target | Status |
 | --- | --- | --- | --- |
 | Chrome UI scenarios passed | 13 scenarios | 13/13 | `measured_linux_chrome` |
-| Chrome UI JS heap used | 5.22 MB | < 120 MB | `measured_linux_chrome` |
+| Chrome UI JS heap used | 4.96 MB | < 120 MB | `measured_linux_chrome` |
 | Metallic send mousemove rerenders | 0 renders | 0 renders | `measured_linux_chrome` |
 | Liquid Glass budget cap (guard verified) | 1.5 ms | <= 1.5 ms | `measured_linux_chrome` |
-| Sidebar drag frame p95 (SwiftShader CPU) | 400 ms | <= 16.67 ms (GPU) | `measured_linux_chrome` |
+| Sidebar drag frame p95 (SwiftShader CPU) | 383.3 ms | <= 16.67 ms (GPU) | `measured_linux_chrome` |
 | Rust unit tests passed (M1 baseline) | 74 | all green | `measured_linux_ci` |
 | Parity replay cases passed (M1 baseline) | 50 | all green | `measured_linux_ci` |
 | Cold boot (5x median) | Pending | < 6000 ms | `pending_windows_whpx_hardware` |

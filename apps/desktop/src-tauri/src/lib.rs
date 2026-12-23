@@ -1,8 +1,10 @@
 //! AegisDroid Tauri v2 library entry point.
 
 pub mod commands;
+pub mod downloader;
 pub mod ipc_types;
 pub mod state;
+pub mod storage;
 pub mod win32_window;
 
 use tauri::{Manager, RunEvent};

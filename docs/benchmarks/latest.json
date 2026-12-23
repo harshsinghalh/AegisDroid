@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T10:36:51.000Z",
+  "generatedAt": "2026-12-23T13:33:34.000Z",
   "environment": {
     "os": "linux",
     "osVersion": "Linux 6.18.65 x86_64",
@@ -15,7 +15,7 @@
   "status": "pending_windows_whpx_hardware",
   "measuredHostUiMetrics": {
     "chromeUiHeapUsedMb": {
-      "value": 5.22,
+      "value": 4.96,
       "target": "< 120",
       "unit": "MB",
       "status": "measured_linux_chrome",
@@ -36,7 +36,7 @@
       "note": "Hardware WebGPU pass timing unmeasured on headless SwiftShader; active budget guard cap (1.5 ms) verified via css -> flat overrun demotion."
     },
     "sidebarDragFrameP95Ms": {
-      "value": 400.0,
+      "value": 383.3,
       "target": "<= 16.67",
       "unit": "ms",
       "status": "measured_linux_chrome",

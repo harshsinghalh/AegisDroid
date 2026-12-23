@@ -380,11 +380,26 @@ export const ipc = {
       return { ok: false, error };
     }),
 
+  deleteInstance: (id: string) =>
+    callIpc<boolean>("delete_instance", { id }, () => true),
+
+  saveKeymapProfile: (profile: KeymapProfile) =>
+    callIpc<KeymapProfile>("save_keymap_profile", { profile }, () => profile),
+
   getGuestImageManifest: () =>
     callIpc<GuestImageManifest>("get_guest_image_manifest", undefined, () => ({
       schemaVersion: 1,
       entries: VERIFIED_GUEST_IMAGES,
     })),
+
+  downloadGuestImage: (imageId: string) =>
+    callIpc<GuestImageManifest>("download_guest_image", { imageId }, () => {
+      throw {
+        code: "UNSUPPORTED_PLATFORM",
+        message: "Guest image downloads run inside the AegisDroid Windows desktop app or scripts/fetch-guest-image.ps1.",
+        recoverable: true,
+      } satisfies AegisError;
+    }),
 
   getFrameTelemetry: (id: string) =>
     callIpc<FrameTelemetry>("get_frame_telemetry", { id }, buildHonestMockTelemetry),
@@ -394,6 +409,15 @@ export const ipc = {
 
   getArmBridgeStatus: () =>
     callIpc<ArmBridgeStatus>("get_arm_bridge_status", undefined, buildEmptyArmBridgeStatus),
+
+  importArmBridgeArchive: (path: string, expectedSha256: string) =>
+    callIpc<ArmBridgeStatus>("import_arm_bridge_archive", { path, expectedSha256 }, () => {
+      throw {
+        code: "UNSUPPORTED_PLATFORM",
+        message: "Local ARM bridge archive import requires the Tauri desktop host.",
+        recoverable: true,
+      } satisfies AegisError;
+    }),
 
   validateAndImportArmBridgeUrl: (url: string, expectedSha256: string) =>
     callIpc<ArmBridgeStatus>(
@@ -445,6 +469,18 @@ export const ipc = {
       idleUnloadMinutes: DEFAULT_IDLE_UNLOAD_MINUTES,
     })),
 
+  aiConfigure: (config: AiConfig) =>
+    callIpc<AiConfig>("ai_configure", { config }, () => config),
+
+  aiSendPrompt: (prompt: string) =>
+    callIpc<string>("ai_send_prompt", { prompt }, () => {
+      throw {
+        code: "AI_UNREACHABLE",
+        message: "No local model endpoint is attached in preview mode. Connect Ollama (127.0.0.1:11434), LM Studio, Jan, or download the pinned llama-server b13642 sidecar under Settings -> Local AI.",
+        recoverable: true,
+      } satisfies AegisError;
+    }),
+
   aiSleepNow: () =>
     callIpc<AiRuntimeStatus>("ai_sleep_now", undefined, () => ({
       state: "Sleeping",
@@ -457,6 +493,15 @@ export const ipc = {
 
   sidecarGetStatus: () =>
     callIpc<OptionalSidecarSpec[]>("sidecar_get_status", undefined, () => VERIFIED_SIDECARS),
+
+  sidecarDownload: (sidecarId: string) =>
+    callIpc<OptionalSidecarSpec>("sidecar_download", { sidecarId }, () => {
+      throw {
+        code: "UNSUPPORTED_PLATFORM",
+        message: "Sidecar downloads run inside the AegisDroid desktop app (with streaming SHA-256 verification).",
+        recoverable: true,
+      } satisfies AegisError;
+    }),
 
   getLatestBenchmarkReport: () =>
     callIpc<BenchmarkReport>("get_latest_benchmark_report", undefined, buildHonestMockBenchmarks),

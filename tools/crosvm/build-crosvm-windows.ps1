@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
 Builds pinned google/crosvm for Windows x64 (WHPX + 2D presenter patches) and stages runtime DLLs.
+Audits PE imports with dumpbin when available and skips non-redistributable debug CRT DLLs if unused.
 #>
 param(
     [string]$Commit = "80376d9fc557e3d6a43de84f43a93e49e535d5dd",
@@ -49,6 +50,7 @@ foreach ($patchName in $Patches) {
 
 Push-Location $WorkDir
 try {
+    $env:CMAKE_BUILD_TYPE = "Release"
     cargo build --release --no-default-features --features "audio,balloon,document-features,gpu,qcow,usb,libvda-stub,virtio_wl,whpx,composite-disk"
 } finally {
     Pop-Location
@@ -60,24 +62,83 @@ if (-not (Test-Path $ExeSrc)) {
     throw "Build finished without producing $ExeSrc"
 }
 
+if (Test-Path $ResolvedOut) {
+    Remove-Item -Recurse -Force $ResolvedOut
+}
 New-Item -ItemType Directory -Force -Path $ResolvedOut | Out-Null
 Copy-Item -Force $ExeSrc (Join-Path $ResolvedOut "crosvm.exe")
 
-# Stage runtime DLLs emitted alongside crosvm.exe
+# Inspect PE imports when dumpbin is present (standard MSVC build tools / runner).
+$Dumpbin = Get-Command dumpbin -ErrorAction SilentlyContinue
+if (-not $Dumpbin) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $vsPath = & $vswhere -latest -property installationPath
+        if ($vsPath) {
+            $found = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -like "*Hostx64\x64*" } |
+                Select-Object -First 1
+            if ($found) { $Dumpbin = $found }
+        }
+    }
+}
+
+$ImportedDlls = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+$PeReport = @{}
+
+function Add-PeImports([string]$BinaryPath) {
+    if (-not $Dumpbin) { return }
+    $out = & $Dumpbin.Source /nologo /dependents $BinaryPath 2>$null
+    $deps = @()
+    foreach ($line in $out) {
+        $trimmed = $line.Trim()
+        if ($trimmed -match '^[A-Za-z0-9_.\-]+\.dll$') {
+            $deps += $trimmed
+            [void]$ImportedDlls.Add($trimmed)
+        }
+    }
+    $PeReport[(Split-Path -Leaf $BinaryPath)] = $deps
+}
+
+Add-PeImports (Join-Path $ResolvedOut "crosvm.exe")
+
+$DebugCrtNames = @("ucrtbased.dll", "vcruntime140d.dll", "vcruntime140_1d.dll", "msvcp140d.dll")
+$SkippedDebugDlls = @()
+
+# Pass 1: Stage non-debug runtime DLLs and record their PE imports.
 Get-ChildItem -Path $ReleaseDir -Filter "*.dll" | ForEach-Object {
+    if ($DebugCrtNames -contains $_.Name.ToLowerInvariant()) {
+        return
+    }
     Copy-Item -Force $_.FullName (Join-Path $ResolvedOut $_.Name)
+    Add-PeImports (Join-Path $ResolvedOut $_.Name)
+}
+
+# Pass 2: Stage a debug CRT DLL only if crosvm.exe or a staged DLL actually imports it.
+Get-ChildItem -Path $ReleaseDir -Filter "*.dll" | ForEach-Object {
+    if ($DebugCrtNames -notcontains $_.Name.ToLowerInvariant()) {
+        return
+    }
+    if (-not $Dumpbin -or $ImportedDlls.Contains($_.Name)) {
+        Write-Warning "Retaining $($_.Name) because PE import audit indicates it is required (or dumpbin unavailable)."
+        Copy-Item -Force $_.FullName (Join-Path $ResolvedOut $_.Name)
+    } else {
+        Write-Host "Skipping unused debug CRT DLL: $($_.Name)"
+        $SkippedDebugDlls += $_.Name
+    }
 }
 
 $Hash = (Get-FileHash -Algorithm SHA256 (Join-Path $ResolvedOut "crosvm.exe")).Hash.ToLowerInvariant()
 Set-Content -Path (Join-Path $ResolvedOut "crosvm.sha256") -Value "$Hash  crosvm.exe" -NoNewline
 
-# Write metadata manifest
 $StagedFiles = Get-ChildItem -Path $ResolvedOut -File | ForEach-Object { $_.Name } | Sort-Object
 @{
     commit = $Commit
     patches = $Patches
     sha256 = $Hash
     files = $StagedFiles
-} | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $ResolvedOut "manifest.json")
+    skippedDebugDlls = $SkippedDebugDlls
+    peImports = $PeReport
+} | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $ResolvedOut "manifest.json")
 
-Write-Host "Staged crosvm.exe ($Hash) and $($StagedFiles.Count) file(s) into $ResolvedOut"
+Write-Host "Staged crosvm.exe ($Hash) and $($StagedFiles.Count) file(s); skipped $($SkippedDebugDlls.Count) unused debug CRT DLL(s)."

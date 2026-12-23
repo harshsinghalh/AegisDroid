@@ -1,34 +1,54 @@
-//! Shared application state managed by Tauri v2, including the process-scoped
-//! Win32 Job Object guard so exiting the host terminates every child process.
+//! Shared application state managed by Tauri v2, backed by atomic local storage,
+//! `vmm-core` `OverlayManager` + `CrosvmSupervisor`, and a process-scoped Win32 Job Object guard.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use ai_runtime::{AiActionProposal, pinned_sidecar_specs};
 use chrono::Utc;
 use input_engine::KeymapProfile;
-use vmm_core::{JobObjectGuard, default_guest_image_manifest, run_host_preflight};
+use tokio_util::sync::CancellationToken;
+use vmm_core::{CrosvmSupervisor, JobObjectGuard, default_guest_image_manifest, run_host_preflight};
 
 use crate::ipc_types::{
     AiRuntimeStatusDto, AppSettingsDto, ArmBridgeStatusDto, GuestImageEntryDto,
-    GuestImageManifestDto, HostPreflightDto, VmInstanceDto,
+    GuestImageManifestDto, HostPreflightDto, OptionalSidecarDto, VmInstanceDto,
 };
+use crate::storage::AppStorage;
 
 pub struct AppState {
+    pub storage: AppStorage,
     pub settings: Mutex<AppSettingsDto>,
     pub instances: Mutex<Vec<VmInstanceDto>>,
     pub keymap_profiles: Mutex<Vec<KeymapProfile>>,
     pub ai_status: Mutex<AiRuntimeStatusDto>,
+    pub active_ai_cancel: Mutex<Option<CancellationToken>>,
+    pub pending_proposals: Mutex<HashMap<String, AiActionProposal>>,
     pub arm_bridge: Mutex<ArmBridgeStatusDto>,
+    pub arm_backup_descriptor: Mutex<Option<PathBuf>>,
     pub audio_muted: Mutex<bool>,
     pub audio_volume: Mutex<f32>,
     pub active_macro_abort: Mutex<bool>,
     pub job_guard: Mutex<Option<JobObjectGuard>>,
+    pub supervisor: Option<Arc<CrosvmSupervisor>>,
 }
 
 impl AppState {
     pub fn initialize() -> Self {
-        let preflight = run_host_preflight(find_bundled_crosvm().as_deref());
+        let storage = AppStorage::initialize();
+        let bundled_crosvm = find_bundled_crosvm();
+        let preflight = run_host_preflight(bundled_crosvm.as_deref());
         let job_guard = JobObjectGuard::new().ok();
+        let supervisor = bundled_crosvm
+            .and_then(|p| CrosvmSupervisor::new(p).ok())
+            .map(Arc::new);
+
+        let settings = storage.load_settings().unwrap_or_default();
+        let audio_muted = settings.audio_muted;
+        let audio_volume = settings.audio_volume;
+        let idle_unload_minutes = settings.ai_config.idle_unload_minutes;
+
         let now = Utc::now().to_rfc3339();
         let default_instances = vec![
             VmInstanceDto {
@@ -75,25 +95,47 @@ impl AppState {
             },
         ];
 
+        let instances = storage.load_instances().unwrap_or(default_instances);
+        let keymap_profiles = storage.load_keymaps().unwrap_or_default();
+        let arm_bridge = storage.load_arm_status().unwrap_or(ArmBridgeStatusDto {
+            installed: false,
+            target_android_api: 36,
+            manifest: None,
+            error: None,
+        });
+
+        let ai_status = AiRuntimeStatusDto {
+            idle_unload_minutes,
+            ..AiRuntimeStatusDto::default()
+        };
+
         Self {
-            settings: Mutex::new(AppSettingsDto::default()),
-            instances: Mutex::new(default_instances),
-            keymap_profiles: Mutex::new(Vec::new()),
-            ai_status: Mutex::new(AiRuntimeStatusDto::default()),
-            arm_bridge: Mutex::new(ArmBridgeStatusDto {
-                installed: false,
-                target_android_api: 36,
-                manifest: None,
-                error: None,
-            }),
-            audio_muted: Mutex::new(false),
-            audio_volume: Mutex::new(0.85),
+            storage,
+            settings: Mutex::new(settings),
+            instances: Mutex::new(instances),
+            keymap_profiles: Mutex::new(keymap_profiles),
+            ai_status: Mutex::new(ai_status),
+            active_ai_cancel: Mutex::new(None),
+            pending_proposals: Mutex::new(HashMap::new()),
+            arm_bridge: Mutex::new(arm_bridge),
+            arm_backup_descriptor: Mutex::new(None),
+            audio_muted: Mutex::new(audio_muted),
+            audio_volume: Mutex::new(audio_volume),
             active_macro_abort: Mutex::new(false),
             job_guard: Mutex::new(job_guard),
+            supervisor,
         }
     }
 
     pub fn shutdown_children(&self) {
+        if let Ok(mut cancel) = self.active_ai_cancel.lock()
+            && let Some(token) = cancel.take()
+        {
+            token.cancel();
+        }
+        if let Some(sup) = &self.supervisor {
+            sup.shutdown_all();
+        }
         if let Ok(guard) = self.job_guard.lock()
             && let Some(job) = guard.as_ref()
         {
@@ -111,7 +153,14 @@ impl AppState {
         let mut entries: Vec<GuestImageEntryDto> = manifest
             .images
             .iter()
-            .map(GuestImageEntryDto::from)
+            .map(|e| {
+                let mut dto = GuestImageEntryDto::from(e);
+                let file_path = self.storage.image_file_path(&e.id, &e.download_url);
+                if file_path.is_file() {
+                    dto.installed = true;
+                }
+                dto
+            })
             .collect();
         entries.push(GuestImageEntryDto {
             id: "cuttlefish-local-zip".to_string(),
@@ -132,6 +181,22 @@ impl AppState {
             schema_version: 1,
             entries,
         }
+    }
+
+    pub fn build_sidecar_status_list(&self) -> Vec<OptionalSidecarDto> {
+        let dir = self.storage.sidecars_dir();
+        pinned_sidecar_specs()
+            .iter()
+            .map(|s| {
+                let mut dto = OptionalSidecarDto::from(s);
+                let path = dir.join(&s.filename);
+                if path.is_file() {
+                    dto.installed = true;
+                    dto.verified = ai_runtime::verify_sidecar_artifact(&path, s).is_ok();
+                }
+                dto
+            })
+            .collect()
     }
 }
 

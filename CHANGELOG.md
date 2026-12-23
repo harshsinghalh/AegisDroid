@@ -2,9 +2,26 @@
 
 Dates use UTC. Format follows Keep a Changelog style with plain engineering notes.
 
-## [v0.1.0-alpha.1] - Unreleased pre-release
+## [v0.1.0-alpha.2] - 2026-12-23
 
-Pre-release baseline built and checked on Linux (Rust crates, React 18 desktop shell, headless Chrome 158 verification) with Windows packaging targeting GitHub Actions (`windows-latest`). Live Windows Hypervisor Platform (WHPX) hardware tests remain pending.
+Hardens end-to-end backend wiring across `src-tauri`, the React desktop UI, and Windows `crosvm.exe` runtime DLL staging. Live Windows WHPX hardware verification remains pending.
+
+### Changed
+- **Desktop host (`apps/desktop/src-tauri/`)**:
+  - Added atomic local JSON persistence (`storage.rs`) under app data for settings, instances, keymap profiles, and ARM bridge state.
+  - Wired `OverlayManager` CoW qcow2 v3 overlay creation, cloning, and deletion on instance commands when a verified base image exists on disk.
+  - Wired `CrosvmSupervisor` (`run-mp` + `JobObjectGuard`) into `start_instance` and `stop_instance` on Windows WHPX hosts.
+  - Added streaming HTTPS downloader (`downloader.rs` via `reqwest` + `rustls-tls`) with `.part` guards, progress IPC events, and checksum checks for `llama-server`, `whisper.cpp`, and dual-manifest guest images.
+  - Wired live `LoopbackAiClient` streaming completions in `ai_send_prompt` (with `CancellationToken` cancellation on `ai_sleep_now`), token checks in `ai_confirm_proposal`, real `arm_bridge_contract::import_local_archive` / `uninstall`, and reading `docs/benchmarks/latest.json` in `get_latest_benchmark_report`.
+- **Desktop UI (`apps/desktop/src/`)**:
+  - Persisted theme, Sakuga mode, AI config, and instance mutations through Tauri IPC while keeping `mock-ui-preview` honest outside Tauri.
+  - Added `Refresh` endpoint discovery and `Download & Verify` actions for optional sidecars in Settings and guest images in Onboarding.
+- **Windows packaging (`tools/crosvm/build-crosvm-windows.ps1`)**:
+  - Added `dumpbin.exe /dependents` PE import audit recording imports into `manifest.json` and skipping unused debug CRT DLLs (`ucrtbased.dll`, `vcruntime140d.dll`, `vcruntime140_1d.dll`, `msvcp140d.dll`).
+
+## [v0.1.0-alpha.1] - 2026-12-23
+
+First public pre-release built and checked on Linux (Rust crates, React 18 desktop shell, headless Chrome 158 verification) with Windows packaging on GitHub Actions (`windows-latest`). Live Windows Hypervisor Platform (WHPX) hardware tests remain pending.
 
 ### Added
 - **Core Rust workspace (`crates/*`)**:

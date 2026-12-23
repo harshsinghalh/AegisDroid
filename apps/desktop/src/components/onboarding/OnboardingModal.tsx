@@ -135,7 +135,7 @@ export function OnboardingModal() {
           })}
         </div>
 
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -143,6 +143,16 @@ export function OnboardingModal() {
           >
             Inspect Shell
           </button>
+          {guestImages.find((e) => e.id === selectedId)?.url && (
+            <button
+              type="button"
+              data-testid="download-guest-image-btn"
+              onClick={() => void useAegisStore.getState().downloadGuestImage(selectedId)}
+              className="h-9 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-base)] px-3.5 text-[12.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              Download &amp; Verify
+            </button>
+          )}
           <button
             type="button"
             onClick={handleConfirm}

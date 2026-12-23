@@ -274,12 +274,24 @@ export function SettingsView() {
           </LiquidGlassPanel>
 
           <LiquidGlassPanel outerRadius={16} padding={18}>
-            <h2 className="text-[14px] font-semibold text-[var(--ink-primary)]">
-              Local OpenAI-Compatible Endpoints
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
-              Loopback-only by default. Remote endpoints require explicit opt-in.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[14px] font-semibold text-[var(--ink-primary)]">
+                  Local OpenAI-Compatible Endpoints
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
+                  Loopback-only by default. Remote endpoints require explicit opt-in.
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="refresh-endpoints-btn"
+                onClick={() => void useAegisStore.getState().refreshAiEndpoints()}
+                className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-base)] px-3 text-[11.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
             <div className="mt-3 grid gap-2">
               {aiEndpoints.map((ep) => (
                 <div
@@ -352,9 +364,23 @@ export function SettingsView() {
                     <span className="font-semibold text-[var(--ink-primary)]">
                       {sc.name} · <span className="font-mono text-[var(--accent-cyan)]">{sc.tag}</span>
                     </span>
-                    <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
-                      {formatBytesMb(sc.sizeBytes)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+                        {formatBytesMb(sc.sizeBytes)}
+                      </span>
+                      {sc.installed && sc.verified ? (
+                        <LiquidChromeBadge tone="emerald">Verified</LiquidChromeBadge>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`download-sidecar-${sc.id}`}
+                          onClick={() => void useAegisStore.getState().downloadSidecar(sc.id)}
+                          className="h-7 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 text-[11px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                        >
+                          Download &amp; Verify
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-1 text-[11.5px] text-[var(--ink-secondary)]">{sc.note}</p>
                   <p className="mt-1 font-mono text-[10.5px] text-[var(--ink-muted)] break-all">
