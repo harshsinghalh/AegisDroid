@@ -69,8 +69,11 @@ New-Item -ItemType Directory -Force -Path $ResolvedOut | Out-Null
 Copy-Item -Force $ExeSrc (Join-Path $ResolvedOut "crosvm.exe")
 
 # Inspect PE imports when dumpbin is present (standard MSVC build tools / runner).
-$Dumpbin = Get-Command dumpbin -ErrorAction SilentlyContinue
-if (-not $Dumpbin) {
+$DumpbinPath = $null
+$DumpbinCmd = Get-Command dumpbin -ErrorAction SilentlyContinue
+if ($DumpbinCmd) {
+    $DumpbinPath = $DumpbinCmd.Source
+} else {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vswhere) {
         $vsPath = & $vswhere -latest -property installationPath
@@ -78,7 +81,7 @@ if (-not $Dumpbin) {
             $found = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -like "*Hostx64\x64*" } |
                 Select-Object -First 1
-            if ($found) { $Dumpbin = $found }
+            if ($found) { $DumpbinPath = $found.FullName }
         }
     }
 }
@@ -87,8 +90,8 @@ $ImportedDlls = New-Object System.Collections.Generic.HashSet[string]([System.St
 $PeReport = @{}
 
 function Add-PeImports([string]$BinaryPath) {
-    if (-not $Dumpbin) { return }
-    $out = & $Dumpbin.Source /nologo /dependents $BinaryPath 2>$null
+    if (-not $DumpbinPath) { return }
+    $out = & $DumpbinPath /nologo /dependents $BinaryPath 2>$null
     $deps = @()
     foreach ($line in $out) {
         $trimmed = $line.Trim()
@@ -119,7 +122,7 @@ Get-ChildItem -Path $ReleaseDir -Filter "*.dll" | ForEach-Object {
     if ($DebugCrtNames -notcontains $_.Name.ToLowerInvariant()) {
         return
     }
-    if (-not $Dumpbin -or $ImportedDlls.Contains($_.Name)) {
+    if (-not $DumpbinPath -or $ImportedDlls.Contains($_.Name)) {
         Write-Warning "Retaining $($_.Name) because PE import audit indicates it is required (or dumpbin unavailable)."
         Copy-Item -Force $_.FullName (Join-Path $ResolvedOut $_.Name)
     } else {

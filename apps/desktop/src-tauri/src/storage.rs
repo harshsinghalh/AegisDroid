@@ -13,7 +13,7 @@ use crate::ipc_types::{AppSettingsDto, ArmBridgeStatusDto, VmInstanceDto};
 
 pub struct AppStorage {
     root: PathBuf,
-    pub overlays: OverlayManager,
+    pub overlays: Option<OverlayManager>,
 }
 
 impl AppStorage {
@@ -29,7 +29,7 @@ impl AppStorage {
         let _ = fs::create_dir_all(root.join("benchmarks"));
         Self {
             root,
-            overlays: OverlayManager::new(instances_dir),
+            overlays: OverlayManager::new(instances_dir).ok(),
         }
     }
 

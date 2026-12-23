@@ -148,13 +148,10 @@ pub fn create_instance(
         let base_path = state
             .storage
             .image_file_path(&entry.id, &entry.download_url);
-        if base_path.is_file() {
-            let _ = state.storage.overlays.create_instance(
-                &slug,
-                trimmed,
-                &base_path,
-                12 * 1024 * 1024 * 1024,
-            );
+        if base_path.is_file()
+            && let Some(overlays) = &state.storage.overlays
+        {
+            let _ = overlays.create_instance(&slug, trimmed, &base_path, 12 * 1024 * 1024 * 1024);
         }
     }
 
@@ -205,11 +202,13 @@ pub fn clone_instance(
     } else {
         name.trim().to_string()
     };
-    let _ = state.storage.overlays.clone_instance(
-        &slug_from_id(&source.id),
-        &slug_from_id(&new_id),
-        &new_name,
-    );
+    if let Some(overlays) = &state.storage.overlays {
+        let _ = overlays.clone_instance(
+            &slug_from_id(&source.id),
+            &slug_from_id(&new_id),
+            &new_name,
+        );
+    }
     let cloned = VmInstanceDto {
         id: new_id,
         name: new_name,
@@ -226,7 +225,9 @@ pub fn clone_instance(
 
 #[tauri::command]
 pub fn delete_instance(state: State<'_, AppState>, id: String) -> Result<bool, AegisError> {
-    let _ = state.storage.overlays.delete_instance(&slug_from_id(&id));
+    if let Some(overlays) = &state.storage.overlays {
+        let _ = overlays.delete_instance(&slug_from_id(&id));
+    }
     let mut guard = state.instances.lock().map_err(|_| lock_err("instances"))?;
     let before = guard.len();
     guard.retain(|i| i.id != id);
